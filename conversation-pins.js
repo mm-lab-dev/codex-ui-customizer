@@ -5,6 +5,9 @@
 function createConversationPins(React, jsx, useNativePins, japanese) {
   const listeners = new Set(), operations = new Map();
   let revision = 0;
+  let clearing = false, clearError;
+  const bulk = japanese ? { more: "会話一覧のその他の操作", clear: "ピン留めをすべて解除", confirm: "保存済みのピン留めをすべて解除しますか？ cwd・検索などの表示範囲に関係なく全件が対象です。会話は削除されません。", cancel: "キャンセル", busy: "解除中…", failed: "ピン留めをすべて解除できませんでした。もう一度お試しください。" } :
+    { more: "More conversation list actions", clear: "Unpin all chats", confirm: "Unpin all saved chats? This includes every chat regardless of the cwd filter or search. Chats will not be deleted.", cancel: "Cancel", busy: "Unpinning…", failed: "Could not unpin all chats. Try again." };
   const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
   const notify = () => { revision++; for (const listener of listeners) listener(); };
   const snapshot = () => revision;
@@ -32,7 +35,7 @@ function createConversationPins(React, jsx, useNativePins, japanese) {
     React.useSyncExternalStore(subscribe, snapshot, snapshot);
     if (!row?.conversationId) return null;
     const key = JSON.stringify([row.hostId, row.conversationId]);
-    const operation = operations.get(key), busy = operation?.busy === true;
+    const operation = operations.get(key), busy = clearing || operation?.busy === true;
     const pinned = isPinned(row, pins.data, pins.hostFor);
     const available = pins.data != null && pins.canChange(row);
     const label = pinned ? text.unpin : text.pin;
@@ -44,7 +47,7 @@ function createConversationPins(React, jsx, useNativePins, japanese) {
         style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "26px", padding: "2px", border: 0, borderRadius: "4px", background: "transparent", color: pinned ? "var(--vscode-textLink-foreground, #75beff)" : "inherit", cursor: busy || !available ? "default" : "pointer" },
         onClick: async event => {
           event.preventDefault(); event.stopPropagation();
-          if (!available || operations.get(key)?.busy) return;
+          if (!available || clearing || operations.get(key)?.busy) return;
           operations.set(key, { busy: true }); notify();
           let error;
           try { if (await pins.set(row, !pinned) !== true) error = text.failed; }
@@ -59,7 +62,50 @@ function createConversationPins(React, jsx, useNativePins, japanese) {
       operation?.error ? jsx("span", { key: "error", role: "alert", style: { maxWidth: "160px", fontSize: "11px", color: "var(--vscode-errorForeground, #f48771)" }, children: operation.error }) : null,
     ] });
   }
-  return { useOrdered, Button, isPinned };
+  function Menu() {
+    const pins = useNativePins();
+    React.useSyncExternalStore(subscribe, snapshot, snapshot);
+    const [phase, setPhase] = React.useState("closed");
+    const root = React.useRef(null), trigger = React.useRef(null);
+    const close = () => { setPhase("closed"); trigger.current?.focus(); };
+    React.useEffect(() => {
+      if (phase === "closed") return;
+      const outside = event => { if (!root.current?.contains(event.target)) setPhase("closed"); };
+      document.addEventListener("pointerdown", outside);
+      return () => document.removeEventListener("pointerdown", outside);
+    }, [phase]);
+    const busy = clearing || [...operations.values()].some(operation => operation.busy);
+    const disabled = busy || pins.error || !pins.data?.threadIds?.length;
+    const buttonStyle = { border: "1px solid var(--vscode-dropdown-border, #555)", borderRadius: "4px", padding: "4px 8px", color: "inherit", background: "transparent", font: "inherit", cursor: "pointer" };
+    return jsx("span", { ref: root, style: { position: "relative", display: "inline-flex", fontSize: "12px" },
+      onKeyDown: event => { if (event.key === "Escape" && phase !== "closed") { event.stopPropagation(); close(); } },
+      onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) setPhase("closed"); },
+      children: [
+        jsx("button", { key: "trigger", ref: trigger, type: "button", "data-cuc-pin-more": "", "aria-label": bulk.more, "aria-expanded": phase !== "closed", title: bulk.more,
+          style: { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: "26px", height: "26px", margin: 0, padding: "2px", border: 0, borderRadius: "4px", background: "transparent", color: "var(--vscode-descriptionForeground, #999)", cursor: "pointer" },
+          onClick: () => setPhase(phase === "closed" ? "menu" : "closed"),
+          children: jsx("svg", { "aria-hidden": true, width: 16, height: 16, viewBox: "0 0 24 24", fill: "currentColor", children: [6, 12, 18].map(cx => jsx("circle", { key: cx, cx, cy: 12, r: 1.5 })) }) }),
+        phase !== "closed" ? jsx("span", { key: "popup", "data-cuc-pin-menu": "", style: { position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 1000, width: phase === "confirm" ? "260px" : "210px", padding: "8px", border: "1px solid var(--vscode-dropdown-border, #555)", borderRadius: "5px", background: "var(--vscode-menu-background, #252526)", color: "var(--vscode-menu-foreground, #eee)", boxShadow: "0 4px 12px #0006", whiteSpace: "normal" }, children: [
+          phase === "confirm" ? jsx("span", { key: "confirmation", style: { display: "block", marginBottom: "8px", lineHeight: "1.5" }, children: bulk.confirm }) : null,
+          phase === "confirm" ? jsx("button", { key: "cancel", type: "button", autoFocus: true, style: { ...buttonStyle, marginRight: "6px" }, onClick: close, children: bulk.cancel }) : null,
+          jsx("button", { key: phase, type: "button", "data-cuc-pin-menu-item": phase === "menu" ? "" : undefined, disabled: Boolean(disabled), "aria-busy": clearing,
+            style: { ...buttonStyle, ...(phase === "menu" ? { display: "block", width: "100%", border: 0, textAlign: "left", margin: 0, padding: "6px 8px" } : {}), opacity: disabled ? 0.5 : 1 },
+            onClick: async event => {
+              event.preventDefault(); event.stopPropagation();
+              if (disabled || clearing || [...operations.values()].some(operation => operation.busy)) return;
+              if (phase !== "confirm") { clearError = undefined; setPhase("confirm"); return; }
+              clearing = true; clearError = undefined; notify();
+              try { if (await pins.clear() !== true) clearError = bulk.failed; }
+              catch { clearError = bulk.failed; }
+              finally { clearing = false; notify(); }
+              if (!clearError) close();
+            }, children: clearing ? bulk.busy : bulk.clear }),
+        ] }) : null,
+        clearError ? jsx("span", { key: "error", role: "alert", style: { fontSize: "11px", maxWidth: "160px", color: "var(--vscode-errorForeground, #f48771)" }, children: clearError }) : null,
+      ],
+    });
+  }
+  return { useOrdered, Button, Menu, isPinned };
 }
 
 module.exports = { createConversationPins };

@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.6.5
+
+- Add a **… → Unpin all chats** action to the left of all/cwd in the home header and conversation history. Use a borderless ellipsis icon and a borderless menu row with hover/focus feedback.
+- Confirm before clearing all saved pins, including chats outside the current filter or search; retain conversations. Disable the action when empty and support retry after failed saves.
+- Advance the managed header patch to revision 14 so Apply upgrades existing installations.
+
 ## 0.6.4
 
 - Fix a race during stale-lock recovery so two VS Code windows cannot replace each other's newly acquired locks during Apply or Remove.

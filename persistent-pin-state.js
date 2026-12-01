@@ -31,7 +31,11 @@ function createPersistentPinState() {
   function has(value, row) {
     return decode(value).some(pin => pin.hostId === row.hostId && pin.conversationId === row.conversationId);
   }
-  return { key, read, update, has, validRow };
+  function clear(value) {
+    decode(value);
+    return { schema: 1, pins: [] };
+  }
+  return { key, read, update, has, clear, validRow };
 }
 
 module.exports = { createPersistentPinState };

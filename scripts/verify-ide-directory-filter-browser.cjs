@@ -100,6 +100,9 @@ const cwdButton=document.querySelector('[data-cuc-directory-scope="ide-header"] 
 check(cwdButton.textContent==='cwd'&&cwdButton.dataset.selected==='true','cwd selected toggle missing');
 check(getComputedStyle(cwdButton).backgroundColor!==getComputedStyle(document.querySelector('[data-cuc-scope="all"]')).backgroundColor,'selected toggle lacks contrast');
 check(getComputedStyle(cwdButton).backgroundColor==='rgb(23, 62, 118)','selected scope background must be #173e76');
+const listMore=document.querySelector('[data-cuc-pin-more]');
+check(listMore&&getComputedStyle(listMore).borderTopWidth==='0px'&&listMore.querySelectorAll('circle').length===3,'list more action must be a borderless ellipsis icon');
+check(listMore.getBoundingClientRect().right<=document.querySelector('[data-cuc-directory-scope]').getBoundingClientRect().left,'more action must precede all/cwd in list controls');
 check(document.body.textContent.includes('Chats'),'native Chats header missing');
 check(keys(document.getElementById('root'))==='A1,A2,A3','preview default scope');
 let allButton=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('View all (4)'));
@@ -135,6 +138,7 @@ change('all');await tick();pin('A4');await tick();check(localStorage.length>0&&_
 routePath='/local/A1';render();await tick();
 check(document.querySelectorAll('[data-cuc-directory-scope]').length===1&&popup().contains(document.querySelector('[data-cuc-directory-scope]')),'conversation mode must show scope only in open history');
 let headerPin=document.querySelector('[data-cuc-header-pin="A1"] [data-cuc-pin-header="true"]');
+check(Array.from(document.querySelectorAll('[data-cuc-pin-more]')).every(button=>popup().contains(button)),'conversation header must not add a more action');
 check(headerPin&&getComputedStyle(headerPin).opacity==='1'&&headerPin.getAttribute('aria-pressed')==='false','active conversation must have a visible unpinned header toggle');
 headerPin.click();await tick();
 const listPin=popup().querySelector('[data-cuc-pin-id="A1"]');
@@ -162,6 +166,7 @@ routePath='/settings';render();await tick();check(!document.querySelector('[data
 routePath='/local/A1';render();await tick();
 popup().querySelector('[data-native-row="A1"]').click();await tick();
 check(!popup()&&!document.querySelector('[data-cuc-directory-scope]'),'conversation mode must hide scope after closing history');
+check(!document.querySelector('[data-cuc-pin-more]'),'conversation mode must not add a more action when history is closed');
 window.dispatchEvent(new CustomEvent('open-recent-tasks-menu'));await tick();
 check(popup().querySelector('[data-cuc-directory-scope]'),'conversation history must retain scope controls');
 routePath='/new';render();await tick();
@@ -177,10 +182,37 @@ check(popup().querySelector('[data-cuc-pin-id="A1"]').getAttribute('aria-pressed
 await externalState([]);
 check(document.querySelector('[data-cuc-header-pin="A1"] button').getAttribute('aria-pressed')==='false','header missed external unpin');
 check(popup().querySelector('[data-cuc-pin-id="A1"]').getAttribute('aria-pressed')==='false','history missed external unpin');
+// Exercise bulk removal through the real React controls, including hidden pins,
+// keyboard dismissal, cancellation, rejected writes, and fresh persisted reads.
+const more=()=>document.querySelector('button[aria-label="会話一覧のその他の操作"]');
+const action=label=>Array.from(document.querySelectorAll('[data-cuc-pin-menu] button')).find(button=>button.textContent===label);
+more().click();await tick();check(action('ピン留めをすべて解除').disabled,'empty bulk action must be disabled');
+check(getComputedStyle(action('ピン留めをすべて解除')).borderTopWidth==='0px'&&getComputedStyle(action('ピン留めをすべて解除')).textAlign==='left','menu item must be borderless and left aligned');
+more().dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await tick();
+check(!document.querySelector('[data-cuc-pin-menu]')&&document.activeElement===more(),'Escape must dismiss menu and restore focus');
+await externalState(['A1','B','remote']);change('directory');await tick();
+more().click();await tick();action('ピン留めをすべて解除').click();await tick();
+check(document.querySelector('[data-cuc-pin-menu]').textContent.includes('表示範囲に関係なく全件'),'confirmation must explain global scope');
+check(document.activeElement===action('キャンセル'),'confirmation must focus Cancel');
+action('キャンセル').click();await tick();
+check((await __cucDirectoryBridge.applicationState.read('codex-ui-customizer.pins.v1')).value.pins.length===3,'cancel changed saved pins');
+more().click();await tick();action('ピン留めをすべて解除').click();await tick();rejectPin=true;
+action('ピン留めをすべて解除').click();await tick();
+check(document.querySelector('[role="alert"]').textContent.includes('すべて解除できません'),'bulk save failure must be visible');
+check((await __cucDirectoryBridge.applicationState.read('codex-ui-customizer.pins.v1')).value.pins.length===3,'rejected bulk write changed pins');
+const bulkCalls=pinCalls;action('ピン留めをすべて解除').click();action('ピン留めをすべて解除')?.click();await tick();
+check(pinCalls===bulkCalls+1,'duplicate bulk clicks must write once');
+check((await __cucDirectoryBridge.applicationState.read('codex-ui-customizer.pins.v1')).value.pins.length===0,'bulk removal missed hidden or remote pins');
+check(document.querySelector('[data-cuc-header-pin="A1"] button').getAttribute('aria-pressed')==='false','bulk removal did not update header');
+check(!document.querySelector('[data-cuc-pin-menu]')&&!document.querySelector('[role="alert"]'),'successful retry must close menu and clear error');
+check(conversations.length===8,'bulk removal deleted chats');
 routePath='/new';render();await tick();
 window.__cucTest={resetPins:externalState,route:pathname=>{routePath=pathname;render()}};
 check(failures.length===0,'React errors: '+failures.join(' | '));
-document.getElementById('result').textContent='PASS: header pin stays visible/clickable after unpin and metadata/host refetch; independent row CSS; no stale route targets; saved pin sync; all/cwd; hover/focus; native history/search; layout; persistence; no React errors';
+${process.argv.includes("--preview-pin-menu") ? `await externalState(['A1','B','remote']);more().click();await tick();action('ピン留めをすべて解除').click();await tick();
+const menuBox=document.querySelector('[data-cuc-pin-menu]').getBoundingClientRect();check(menuBox.left>=0&&menuBox.right<=innerWidth,'bulk menu leaves viewport');` : ""}
+${process.argv.includes("--preview-pin-list") ? `await externalState(['A1']);more().click();await tick();` : ""}
+document.getElementById('result').textContent='PASS: bulk unpin confirmation/cancel/empty/error/retry/hidden hosts/persistence; header pin refetch; row CSS; route targets; saved pin sync; all/cwd; native history/search; layout; no React errors';
 }catch(error){document.getElementById('result').textContent='FAIL: '+error.stack}})();
 </script></html>`);
 const run = spawnSync(browser, ["--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-breakpad", "--disable-crash-reporter", "--allow-file-access-from-files",

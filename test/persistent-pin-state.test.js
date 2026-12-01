@@ -31,9 +31,21 @@ test("invalid saved data cannot be silently overwritten", () => {
   for (const value of [{ schema: 2, pins: [] }, { schema: 1, pins: [{}] }, "invalid"]) {
     assert.equal(state.read(value).error, true);
     assert.throws(() => state.update(value, row, true), /Invalid persisted/);
+    assert.throws(() => state.clear(value), /Invalid persisted/);
   }
   assert.throws(() => state.update(null, {}, true), /Invalid pin identity/);
   assert.deepEqual(state.read(null).data.threadIds, []);
+});
+
+test("clear removes all hosts and hidden chats in one saved value", () => {
+  const state = createPersistentPinState();
+  const saved = { schema: 1, pins: [
+    { hostId: "local", conversationId: "hidden" },
+    { hostId: "ssh:dev", conversationId: "hidden" },
+  ] };
+  assert.deepEqual(state.clear(saved), { schema: 1, pins: [] });
+  assert.equal(saved.pins.length, 2);
+  assert.deepEqual(state.clear(null), { schema: 1, pins: [] });
 });
 
 test("reviewed IDE host applicationState writes restore into a fresh service from disk", async t => {

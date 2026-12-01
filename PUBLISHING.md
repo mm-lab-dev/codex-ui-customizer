@@ -1,4 +1,12 @@
-# Release 0.6.4
+# Release 0.6.5
+
+Version **0.6.5** adds **… → Unpin all chats** to the left of all/cwd in the home
+header and conversation history. Confirmation explains that all saved pins are
+cleared regardless of the current scope or search; conversations are retained.
+The ellipsis uses a borderless icon, placed before all/cwd in list controls; the menu
+item uses a borderless row with hover/focus feedback. Empty actions are disabled
+and failed writes can be retried. Apply upgrades the
+managed header patch to revision 14.
 
 Version **0.6.4** fixes a race in expired-lock recovery and restores GitHub
 links to `mm-lab-dev/codex-ui-customizer`.
@@ -44,7 +52,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-customizer-0.6.4.vsix
+npm run package -- --out dist/codex-customizer-0.6.5.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
@@ -62,6 +70,14 @@ With the local cache/temp variables above set:
 npm install --prefix .tmp/directory-browser --no-audit --no-fund react@18.3.1 react-dom@18.3.1
 node scripts/render-readme-images.cjs
 ```
+
+## 0.6.5 local preparation results (2026-12-01)
+
+- Windows: 145 tests passed, 0 failed, 0 skipped. Dependency audit reported zero vulnerabilities.
+- Both reviewed Codex IDE layouts passed browser checks for bulk-unpin confirmation, cancellation, empty state, rejected writes, retry, hidden/remote pins, and persistent-state updates. Checked the confirmation layout at 500 px width.
+- VSIX: `dist/codex-customizer-0.6.5.vsix` (73 entries). Verified version, extension identity, packaged runtime source, changelog, and development-artifact exclusions.
+- SHA256: `5EBD526AEE9744642B10F446ECF86A4DC2454A8B854135B56C5937C8B8BA09E8`. Sidecar: `dist/codex-customizer-0.6.5.vsix.sha256`.
+- Pending before publishing: installed-VSIX smoke test and hosted Windows/Linux/macOS matrix on the release commit. No install, publish, push, or tag was performed during preparation.
 
 ## 0.6.4 local preparation results (2026-12-01)
 

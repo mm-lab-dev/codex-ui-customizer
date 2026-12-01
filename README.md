@@ -9,7 +9,7 @@ Customize OpenAI's official Codex extension for VS Code. Keep conversations orga
 ![Folder filtering, inline folder labels, and pinned conversations](resources/readme/conversations.png)
 
 - **all / cwd:** show every loaded conversation or only chats from the current workspace folders. `cwd` is selected initially.
-- **Pins:** hover a row to pin it. Pinned chats stay at the top of the selected scope; the open-chat header also offers pin/unpin.
+- **Pins:** hover a row to pin it. Pinned chats stay at the top of the selected scope; the open-chat header also offers pin/unpin. Use **… → Unpin all chats** to the left of **all / cwd** in the home header or conversation history to clear saved pins after confirmation, including chats outside the current filter or search. Chats are retained.
 - **Saved state:** pins persist through Codex's IDE storage. In all, folder labels and full-path tooltips help identify each chat.
 
 Filtering works on history loaded by Codex; it does not fetch additional older chats. Both the home preview and searchable history follow the selected scope.

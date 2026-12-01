@@ -90,7 +90,12 @@ function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, l
   function Empty() {
     return jsx("div", { role: "status", style: { padding: "6px 0", opacity: 0.65, fontSize: "12px" }, children: text.empty });
   }
-  return { Controls, useMerged, useFolderSuffix, Empty };
+  function Toolbar() {
+    return jsx("span", { className: "no-drag", style: { display: "inline-flex", alignItems: "center", gap: "4px" }, children: [
+      jsx(pinning.Menu, { key: "pins" }), jsx(Controls, { key: "scope" }),
+    ] });
+  }
+  return { Controls, Toolbar, useMerged, useFolderSuffix, Empty };
 }
 
 function transformHeader(source) {
@@ -141,7 +146,7 @@ function transformHeader(source) {
   let result = source;
   for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
   let injected = `
-/* codex-ui-customizer:directory-filter:ide-header:v11 */
+/* codex-ui-customizer:directory-filter:ide-header:v14 */
 import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
 var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins,__cucDirectoryPinRefresh;
 function __cucDirectoryNoPinRefresh(){return ()=>{}}
@@ -166,8 +171,21 @@ function __cucDirectoryUsePins(){
   const confirmed=await __cucDirectoryPinRefresh.refresh({afterPending:true});
   return __cucDirectoryPersistedPins.has(confirmed,row)===pinned;
  },[scope,canChange,native,hostFor]);
+ const clear=c().useCallback(async()=>{
+  if(native){
+   const current=await __cucDirectoryAwaitRpc(__cucDirectoryBridge.pinnedThreads.list());
+   const ids=new Set([...(current.threadIds??[]),...Object.values(current.threadIdsByHostId??{}).flat()]);
+   for(const id of ids)if(await __cucDirectorySetPin(scope,id,false)!==true)return false;
+   const confirmed=await __cucDirectoryAwaitRpc(__cucDirectoryBridge.pinnedThreads.list());
+   return !(confirmed.threadIds?.length||Object.values(confirmed.threadIdsByHostId??{}).some(ids=>ids.length));
+  }
+  if(!__cucDirectoryBridge?.applicationState)return false;
+  await __cucDirectoryUpdateState(scope,__cucDirectoryPersistedPins.key,__cucDirectoryPersistedPins.clear);
+  const confirmed=await __cucDirectoryPinRefresh.refresh({afterPending:true});
+  return __cucDirectoryPersistedPins.read(confirmed).data?.threadIds.length===0;
+ },[scope,native]);
  const display=refreshed.data||refreshed.error?refreshed:saved.isPending||saved.isLoading||saved.isError?{error:saved.isError}:persisted;
- return{data:native?query.data:display.data,error:native?query.isError:display.error,hostFor,canChange,set};
+ return{data:native?query.data:display.data,error:native?query.isError:display.error,hostFor,canChange,set,clear};
 }
 function __cucDirectoryGet(){
  if(!__cucDirectoryRuntime){
@@ -200,8 +218,8 @@ function __cucDirectoryCurrentSavedPin({conversationId,hostId}){
  __cucDirectoryGet();
  return row?.conversationId?y().jsx("span",{"data-cuc-header-pin":row.conversationId,className:"no-drag",children:y().jsx(__cucDirectoryPins.Button,{row,header:true})}):null;
 }
-function Zt(props){const home=qe(d().pathname);return y().jsx(__cucDirectoryOriginalZt,{...props,trailing:y().jsxs("div",{className:"no-drag",style:{display:"flex",alignItems:"center",gap:"4px"},children:[props.trailing,home?y().jsx(__cucDirectoryGet().Controls,{}):y().jsx(__cucDirectoryCurrentPin,{})]})})}
-function zt(props){const home=qe(d().pathname);return y().jsxs("div",{style:{minWidth:0},children:[home?null:y().jsx("div",{style:{display:"flex",justifyContent:"flex-end",padding:"4px 8px"},children:y().jsx(__cucDirectoryGet().Controls,{})}),y().jsx(__cucDirectoryOriginalzt,props)]})}
+function Zt(props){const home=qe(d().pathname);__cucDirectoryGet();return y().jsx(__cucDirectoryOriginalZt,{...props,trailing:y().jsxs("div",{className:"no-drag",style:{display:"flex",alignItems:"center",gap:"4px"},children:[props.trailing,home?y().jsx(__cucDirectoryGet().Toolbar,{}):y().jsx(__cucDirectoryCurrentPin,{})]})})}
+function zt(props){const home=qe(d().pathname);return y().jsxs("div",{style:{minWidth:0},children:[home?null:y().jsx("div",{style:{display:"flex",justifyContent:"flex-end",padding:"4px 8px"},children:y().jsx(__cucDirectoryGet().Toolbar,{})}),y().jsx(__cucDirectoryOriginalzt,props)]})}
 function pt(props){return props.mergedTasks.length?y().jsx(__cucDirectoryOriginalpt,props):y().jsx(__cucDirectoryGet().Empty,{})}
 function De({__cucDirectorySummary:row,...props}){
  const suffix=__cucDirectoryGet().useFolderSuffix(row,props.titleSuffix);

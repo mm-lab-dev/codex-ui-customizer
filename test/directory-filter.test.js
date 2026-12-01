@@ -39,6 +39,39 @@ function createHeaderFactorySource() {
   return require("../directory-filter-header").createHeaderDirectoryFilter.toString();
 }
 
+test("native bulk unpin reads all saved IDs, deduplicates hosts and verifies the result", async () => {
+  const transformed = transformHeader(await headerPromise);
+  const ast = acorn.parse(transformed, { ecmaVersion: "latest", sourceType: "module" });
+  const node = ast.body.find(node => node.id?.name === "__cucDirectoryUsePins");
+  let data = { threadIds: ["visible"], threadIdsByHostId: { local: ["visible"], remote: ["hidden"] } };
+  const calls = [];
+  let reject = false, retain = false;
+  const context = {
+    w: () => ({}), Fe: {}, g: () => ({ data }), C: () => ({}),
+    c: () => ({ useMemo: fn => fn(), useCallback: fn => fn, useSyncExternalStore: () => ({}) }),
+    __cucDirectoryPinsQuery: {}, __cucDirectoryStateQuery: {},
+    __cucDirectoryPersistedPins: require("../persistent-pin-state").createPersistentPinState(),
+    __cucDirectoryPinRefresh: { getSnapshot() {} }, __cucDirectoryNoPinRefresh() {},
+    __cucDirectoryPinHost() {}, __cucDirectoryAwaitRpc: value => Promise.resolve(value),
+    __cucDirectoryBridge: { pinnedThreads: { list: async () => data } },
+    __cucDirectorySetPin: async (_, id, pinned) => {
+      calls.push([id, pinned]);
+      if (reject) return false;
+      if (!retain) data = { threadIds: data.threadIds.filter(value => value !== id),
+        threadIdsByHostId: Object.fromEntries(Object.entries(data.threadIdsByHostId).map(([host, ids]) => [host, ids.filter(value => value !== id)])) };
+      return true;
+    },
+  };
+  const usePins = require("node:vm").runInNewContext(`(${transformed.slice(node.start, node.end)})`, context);
+  assert.equal(await usePins().clear(), true);
+  assert.deepEqual(calls, [["visible", false], ["hidden", false]]);
+  data = { threadIds: ["remaining"], threadIdsByHostId: {} };
+  reject = true;
+  assert.equal(await usePins().clear(), false);
+  reject = false; retain = true;
+  assert.equal(await usePins().clear(), false, "a successful action without confirmed removal cannot report success");
+});
+
 test("26.1120 pin reads use the real value-selecting query for empty and saved state", async () => {
   const source = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-catalog-26.1120.txt"), "utf8");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
@@ -85,7 +118,7 @@ test("26.1120 revision 9 upgrades the pin query binding and still restores origi
   assert.equal((await f.manager.reconcile(true)).state, "reload-pending");
   const updated = await fs.readFile(f.sidebar, "utf8");
   assert.ok(updated.includes("MDn as __cucDirectoryStateQuery"));
-  assert.ok(updated.includes("directory-filter:ide-header:v11"));
+  assert.ok(updated.includes("directory-filter:ide-header:v14"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), header);
@@ -297,7 +330,7 @@ test("Apply migrates an exact 0.5.0 sidebar patch to the IDE header; Remove rest
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   assert.equal((await f.manager.reconcile(true)).changed, true);
   assert.equal(await fs.readFile(f.main, "utf8"), f.mainSource);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v11"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
   assert.equal((await f.manager.inspect(true)).state, "applied");
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
@@ -323,9 +356,9 @@ test("0.5.1 headers upgrade to pins/toggle without losing the original and can r
   await fs.writeFile(f.sidebar, old);
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v11"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
   const record = JSON.parse(await fs.readFile(target.recordFile, "utf8"));
-  assert.equal(record.revision, 11);
+  assert.equal(record.revision, 14);
   assert.equal(record.source, f.source);
   assert.equal((await f.manager.reconcile(true)).changed, false);
   // Model interruption after the backup update but before asset replacement.
@@ -345,7 +378,7 @@ test("0.6.0 pin headers upgrade to selected/hover styling and preserve exact res
   await fs.writeFile(f.sidebar, old);
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v11"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
@@ -361,7 +394,7 @@ test("0.6.1 headers upgrade to CSS pin visibility and contextual history control
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v11"));
+  assert.ok(updated.includes("directory-filter:ide-header:v14"));
   assert.ok(updated.includes("function zt(props)"));
   assert.ok(!updated.includes("setHovered"));
   await f.manager.reconcile(false);
@@ -378,7 +411,7 @@ test("0.6.2 headers upgrade from volatile native pins to verified persistent IDE
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v11"));
+  assert.ok(updated.includes("directory-filter:ide-header:v14"));
   assert.ok(updated.includes("codex-ui-customizer.pins.v1"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
@@ -395,7 +428,7 @@ test("0.6.3 headers upgrade to dark scope/header pins and restore exactly", asyn
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v11"));
+  assert.ok(updated.includes("directory-filter:ide-header:v14"));
   assert.ok(updated.includes("__cucDirectoryCurrentSavedPin"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
@@ -414,7 +447,7 @@ test("Apply installs the directory filter when the setting has never been config
   t.after(h.dispose);
   const result = await h.commands.get("codexUiCustomizer.apply")();
   assert.equal(result.directoryFilter.state, "reload-pending");
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v11"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
 });
 
 test("0.6.4/0.6.5 headers upgrade to refetch-safe persistent header controls", async t => {
@@ -427,7 +460,7 @@ test("0.6.4/0.6.5 headers upgrade to refetch-safe persistent header controls", a
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v11"));
+  assert.ok(updated.includes("directory-filter:ide-header:v14"));
   assert.ok(updated.includes("confirmedRow"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
