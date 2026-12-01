@@ -75,11 +75,11 @@ After a crash or forced shutdown with **0.5.0/0.6.0**, an old lock can remain an
 
 If recovery reports that the owner is still running, exit all VS Code windows, reopen one, and retry. If ownership is unreadable or recovery is refused, keep the lock and report the status/error output.
 
-For **new-format locks**, recovery is normally automatic on the next acquisition attempt after renewal has stopped for 30 seconds. Each lock acquisition waits up to 35 seconds before failing; queued operations and multiple lock waits can take longer overall. An active operation renews its lock and should be allowed to finish.
+If Apply or Remove reports that another operation is still holding a lock, wait for it to finish and retry. If the message persists after closing the other VS Code windows and retrying, report the output of **Codex Customizer: Show Target and Status** along with the error message.
 
 Conversation controls support the reviewed Codex **26.1111.21308** and **26.1120.50957** IDE layouts. Other builds may be unsupported. Remote-SSH uses that host's files and pin state; interactive Remote-SSH validation is still limited. No telemetry, external services, authentication-token access, or conversation-message inspection is added.
 
-Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-customizer/issues). Exclude conversation contents and credentials.
+Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues). Exclude conversation contents and credentials.
 
 ## Build
 

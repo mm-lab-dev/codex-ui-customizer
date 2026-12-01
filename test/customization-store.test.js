@@ -4,8 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { fork } = require("node:child_process");
-const { once } = require("node:events");
+const { startLockChild } = require("./helpers/lock-child");
 const { CustomizationStore } = require("../customization-store");
 const { STALE_MS, recoverLegacyOperationLock } = require("../operation-lock");
 const { fixture } = require("./helpers/file-links");
@@ -13,13 +12,9 @@ const { fixture } = require("./helpers/file-links");
 test("the customization lock and suspension are shared with a separate Node process", async t => {
   const f = await fixture(t);
   const directory = path.join(f.root, "control");
-  const child = fork(path.join(__dirname, "helpers", "customization-store-child.cjs"), [directory], {
-    stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true,
-  });
-  const exited = once(child, "exit");
+  const child = startLockChild(directory);
   try {
-    const [message] = await once(child, "message");
-    assert.equal(message, "locked");
+    await child.locked();
     let acquired = false;
     const operation = new CustomizationStore({ directory }).withLock(async control => {
       acquired = true;
@@ -27,13 +22,9 @@ test("the customization lock and suspension are shared with a separate Node proc
     });
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(acquired, false);
-    child.send("release");
-    assert.equal(await operation, true);
-    const [code] = await exited;
-    assert.equal(code, 0);
+    await Promise.all([child.finish(), operation.then(value => assert.equal(value, true))]);
   } finally {
-    if (child.exitCode === null) child.kill();
-    await exited;
+    await child.stop();
   }
 });
 
@@ -61,15 +52,11 @@ test("invalid shared state fails closed and the operation lock is released", asy
 
 async function crashedLock(t) {
   const f = await fixture(t), directory = path.join(f.root, "control");
-  const child = fork(path.join(__dirname, "helpers", "customization-store-child.cjs"), [directory], {
-    stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true,
-  });
-  const exited = once(child, "exit");
+  const child = startLockChild(directory);
   try {
-    assert.equal((await once(child, "message"))[0], "locked");
+    await child.locked();
   } finally {
-    child.kill("SIGKILL");
-    await exited;
+    await child.stop();
   }
   const lock = path.join(directory, "operation.lock");
   await fs.mkdir(lock, { recursive: true });
@@ -124,30 +111,68 @@ test("legacy files stay protected without relying on a local PID probe", async t
 
 test("separate processes serialize recovery of the same terminated owner", async t => {
   const directory = await crashedLock(t), acquired = [];
-  const children = Array.from({ length: 2 }, (_, index) => {
-    const child = fork(path.join(__dirname, "helpers", "customization-store-child.cjs"), [directory], {
-      stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true,
-    });
-    const exited = once(child, "exit");
-    const locked = once(child, "message").then(([message]) => {
-      assert.equal(message, "locked"); acquired.push(index); return index;
-    });
-    return { child, exited, locked };
-  });
+  const children = [startLockChild(directory), startLockChild(directory)];
   try {
-    const first = await Promise.race(children.map(entry => entry.locked));
+    const ready = children.map((child, index) => child.locked().then(() => { acquired.push(index); return index; }));
+    const first = await Promise.race(ready);
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(acquired.length, 1);
-    children[first].child.send("release");
-    const second = 1 - first;
-    await children[second].locked;
-    assert.equal((await children[first].exited)[0], 0);
-    children[second].child.send("release");
-    assert.equal((await children[second].exited)[0], 0);
+    await Promise.all([children[first].finish(), ready[1 - first]]);
+    await children[1 - first].finish();
   } finally {
-    for (const { child } of children) if (child.exitCode === null && child.signalCode === null) child.kill();
-    await Promise.all(children.map(entry => entry.exited));
+    await Promise.all(children.map(child => child.stop()));
   }
+});
+
+async function waitForMarker(file) {
+  const deadline = Date.now() + 5000;
+  while (true) {
+    try { await fs.access(file); return; }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    if (Date.now() >= deadline) assert.fail(`Timed out waiting for ${path.basename(file)}`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+test("a stale observation from another process cannot remove a successor's lease", async t => {
+  const directory = await crashedLock(t);
+  const barrier = await fs.mkdtemp(path.join(directory, "barrier-"));
+  const store = new CustomizationStore({ directory });
+  const delayed = startLockChild(directory, [barrier]);
+  let first;
+  try {
+    await waitForMarker(path.join(barrier, "observed"));
+    first = startLockChild(directory);
+    await first.locked();
+    const before = await store.inspectLock();
+    await fs.writeFile(path.join(barrier, "resume"), "");
+    const delayedAcquired = delayed.locked();
+    await Promise.race([
+      waitForMarker(path.join(barrier, "waiting")),
+      delayedAcquired.then(() => assert.fail("Delayed process acquired before the current owner released")),
+    ]);
+    assert.equal((await store.inspectLock()).owner.leaseId, before.owner.leaseId);
+    await first.finish();
+    await delayedAcquired;
+    assert.notEqual((await store.inspectLock()).owner.leaseId, before.owner.leaseId);
+    await delayed.finish();
+  } finally {
+    await Promise.all([first?.stop(), delayed.stop()]);
+  }
+});
+
+test("an interrupted lease recovery guard blocks deletion of an expired lease", async t => {
+  const directory = await crashedLock(t);
+  const lock = path.join(directory, "operation.lock");
+  const guard = `${lock}.reclaim`;
+  await fs.mkdir(guard);
+  const before = await fs.stat(lock, { bigint: true });
+  const store = new CustomizationStore({ directory, lockTimeoutMs: 30, retryMs: 5 });
+  await assert.rejects(store.withLock(() => assert.fail("Interrupted recovery was taken over")), /guarded by .*operation\.lock\.reclaim/);
+  const after = await fs.stat(lock, { bigint: true });
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mtimeNs, before.mtimeNs);
+  assert.ok((await fs.stat(guard)).isDirectory());
 });
 
 test("an interrupted recovery guard is retained rather than risking concurrent reclamation", async t => {

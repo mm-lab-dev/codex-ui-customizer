@@ -2,7 +2,7 @@
 
 This is an unofficial extension and is not supported by OpenAI.
 
-Report bugs through the [GitHub issue tracker](https://github.com/mm-lab-dev/codex-customizer/issues).
+Report bugs through the [GitHub issue tracker](https://github.com/mm-lab-dev/codex-ui-customizer/issues).
 
 When reporting a problem, please include:
 

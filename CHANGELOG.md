@@ -1,11 +1,15 @@
 # Change Log
 
+## 0.6.4
+
+- Fix a race during stale-lock recovery so two VS Code windows cannot replace each other's newly acquired locks during Apply or Remove.
+- Restore GitHub repository and issue links to `mm-lab-dev/codex-ui-customizer`.
+
 ## 0.6.3
 
 - Preserve the existing plain-text paste patch bytes during the rename so upgrades recognize and restore previously installed patches.
 - Rename the extension to Codex Customizer (Unofficial) and align command, settings, notification, and Output channel labels.
 - Clarify that this extension customizes OpenAI's official Codex extension for VS Code; retain the existing extension ID and setting keys.
-- Update repository, homepage, and issue links to mm-lab-dev/codex-customizer.
 
 ## 0.6.2
 

@@ -1,8 +1,17 @@
-# Release 0.6.3
+# Release 0.6.4
 
-Version **0.6.3** renames the display name to **Codex Customizer (Unofficial)**,
-clarifies the official VS Code extension being customized, and updates GitHub
-links to `mm-lab-dev/codex-customizer`. Extension ID
+Version **0.6.4** fixes a race in expired-lock recovery and restores GitHub
+links to `mm-lab-dev/codex-ui-customizer`.
+
+The lock path and lease format are preserved. The `operation.lock.reclaim`
+guard serializes changes to the lock directory. A process that is interrupted
+while holding the guard can leave it behind; acquisition reports the guard
+path and refuses to remove it automatically. Older builds do not participate
+in the guard protocol. Close windows running older builds before testing the
+upgrade or concurrent Apply/Remove in multiple windows.
+
+Version **0.6.3** renames the display name to **Codex Customizer (Unofficial)**
+and clarifies the official VS Code extension being customized. Extension ID
 `mm-lab.codex-ui-customizer`, command IDs, and setting keys are unchanged.
 
 Version **0.6.2** refreshes saved pins when a Codex window regains focus or its
@@ -35,7 +44,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-customizer-0.6.3.vsix
+npm run package -- --out dist/codex-customizer-0.6.4.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
@@ -54,7 +63,15 @@ npm install --prefix .tmp/directory-browser --no-audit --no-fund react@18.3.1 re
 node scripts/render-readme-images.cjs
 ```
 
-## Local preparation results (2026-12-01)
+## 0.6.4 local preparation results (2026-12-01)
+
+- Windows / Node.js 22.23.4: 143 tests passed after a clean dependency install. Dependency audit reported zero vulnerabilities.
+- Forced the stale observation ordering in two real processes. Removing the guarded recheck in a verification copy caused the regression test to detect replacement of the active lease.
+- Verified VSIX metadata, 73 archive entries, packaged runtime source, GitHub and README image URLs, and exclusions.
+- VSIX SHA256: 54B9261FC9328C3DFE9410CA7635B0887A9358DD0C6D485575E3D70F1C7ECB97
+- Pending before publishing: installed VSIX smoke test and the hosted Windows/Linux/macOS matrix on the release commit.
+
+## 0.6.3 local preparation results (2026-12-01)
 
 - Windows / Node.js 22.23.4: clean dependency install succeeded.
 - `npm test`: 141 passed, 0 failed, 0 skipped.
@@ -80,7 +97,7 @@ node scripts/render-readme-images.cjs
 - The Windows Actions run passed tests 28 and 133 and failed test 31 at the first notification assertion (140 of 141 passed).
 - Customization tests now wait for automatic operations to finish, for progress or prompts to appear, or for the notification promise to settle. The startup and update test uses a 150 ms scheduling delay to exercise a check beyond the previous 80 ms wait.
 - The customization test file passed all 23 tests. Fresh Windows checkouts with `core.autocrlf=true` and `false` each passed all 141 tests after a clean CI-style dependency install.
-- This change affects tests and this record. Hosted CI for this follow-up remains pending.
+- Windows Actions subsequently passed test 31. That run passed 138 tests and canceled 3 after the cross-process lock recovery test stopped. The recovery race is addressed in 0.6.4.
 
 ## Before publishing
 

@@ -2,17 +2,17 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex Customizer (Unofficial)",
   "description": "Customize OpenAI's official Codex extension for VS Code: filter chats by folder, pin conversations, style messages, paste plain text, and open files.",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mm-lab-dev/codex-customizer.git"
+    "url": "https://github.com/mm-lab-dev/codex-ui-customizer.git"
   },
   "bugs": {
-    "url": "https://github.com/mm-lab-dev/codex-customizer/issues"
+    "url": "https://github.com/mm-lab-dev/codex-ui-customizer/issues"
   },
-  "homepage": "https://github.com/mm-lab-dev/codex-customizer#readme",
+  "homepage": "https://github.com/mm-lab-dev/codex-ui-customizer#readme",
   "engines": {
     "vscode": "^1.90.0"
   },

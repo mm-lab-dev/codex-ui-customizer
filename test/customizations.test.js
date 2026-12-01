@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { startLockChild } = require("./helpers/lock-child");
 const { loadExtension } = require("./helpers/extension-host");
 const { fixture } = require("./helpers/file-links");
 const { SUSPENDED_KEY } = require("../customization-controller");
@@ -408,12 +409,9 @@ test("legacy recovery cancellation never touches a legacy lock", async t => {
 
 test("legacy recovery command restores an exited local owner's lock after confirmation", async t => {
   const f = await setup(t), control = path.join(f.root, "control");
-  const child = require("node:child_process").fork(path.join(__dirname, "helpers", "customization-store-child.cjs"), [control], {
-    stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true,
-  });
-  const once = require("node:events").once, exited = once(child, "exit");
-  try { await once(child, "message"); }
-  finally { child.kill("SIGKILL"); await exited; }
+  const child = startLockChild(control);
+  try { await child.locked(); }
+  finally { await child.stop(); }
   const lock = path.join(control, "operation.lock");
   const owner = JSON.parse(await fs.readFile(`${lock}.owner.json`, "utf8"));
   await fs.rmdir(lock);
