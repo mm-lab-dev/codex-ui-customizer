@@ -30,6 +30,8 @@ Filtering works on history loaded by Codex; it does not fetch additional older c
 2. Run **Codex UI Customizer: Apply** from the Command Palette.
 3. Wait for completion, save your work, and use **Reload Window**.
 
+Apply/Remove show progress, including time spent waiting for another operation. Automatic checks use the status bar; completion notifications offer Reload Window when needed.
+
 Message styling, folder filtering/pins, plain-text paste, and automatic application are enabled by default. Use **VS Code User Settings** for feature switches; do not place machine-scoped switches in `.vscode/settings.json`.
 
 | Setting (`codexUiCustomizer.` prefix) | Default | Purpose |
@@ -61,6 +63,19 @@ After changing installation-related settings, run **Apply** and reload when prom
 - **Show Target and Status:** inspect the detected Codex installation, compatibility, and each feature's state.
 
 **Run Remove and reload before uninstalling.** Managed originals are checked before restoration; unexpected edits are not overwritten. Reinstalling/updating Codex also replaces patched assets.
+
+### Troubleshooting: Apply/Remove stays busy
+
+After a crash or forced shutdown with **0.5.0/0.6.0**, an old lock can remain and cause `Another customization operation is still holding ... operation.lock`. **Updating alone does not remove old locks.**
+
+1. Install **0.6.1 or newer** and reload VS Code. Run **Codex UI Customizer: Show Target and Status**; check `Operation lock` and `File-link operation lock` for `legacy`. Status remains available while an operation is waiting.
+2. Save your work and close all other VS Code windows using the same installation/extension host. Confirm the storage belongs exclusively to this machine. **Do not recover locks on shared or synced storage**, which is unsupported.
+3. Run **Codex UI Customizer: Recover Legacy Locks** and confirm the dialog. Recovery proceeds only if the recorded owner process has exited; settings and backups are retained. No manual file deletion is needed.
+4. Run **Apply** or **Remove** again, then reload when prompted.
+
+If recovery reports that the owner is still running, exit all VS Code windows, reopen one, and retry. If ownership is unreadable or recovery is refused, keep the lock and report the status/error output.
+
+For **new-format locks**, recovery is normally automatic on the next acquisition attempt after renewal has stopped for 30 seconds. Each lock acquisition waits up to 35 seconds before failing; queued operations and multiple lock waits can take longer overall. An active operation renews its lock and should be allowed to finish.
 
 Conversation controls support the reviewed Codex **26.1111.21308** and **26.1120.50957** IDE layouts. Other builds may be unsupported. Remote-SSH uses that host's files and pin state; interactive Remote-SSH validation is still limited. No telemetry, external services, authentication-token access, or conversation-message inspection is added.
 

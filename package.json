@@ -2,7 +2,7 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex UI Customizer (Unofficial)",
   "description": "Filter Codex chats by folder, pin conversations, style your messages, paste plain text, and open files in VS Code.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -45,10 +45,15 @@
     "onCommand:codexUiCustomizer.apply",
     "onCommand:codexUiCustomizer.remove",
     "onCommand:codexUiCustomizer.showTarget",
+    "onCommand:codexUiCustomizer.recoverLegacyLocks",
     "onCommand:codexUiCustomizer.reportFileLinkError"
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "codexUiCustomizer.recoverLegacyLocks",
+        "title": "Codex UI Customizer: Recover Legacy Locks"
+      },
       {
         "command": "codexUiCustomizer.apply",
         "title": "Codex UI Customizer: Apply"
@@ -82,7 +87,10 @@
           "default": [],
           "scope": "machine",
           "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^\\.?[^.\\\\/\\s]+$" },
+          "items": {
+            "type": "string",
+            "pattern": "^\\.?[^.\\\\/\\s]+$"
+          },
           "description": "Extensions to open with Codex's original text handler, such as md or .txt. Case-insensitive; the leading dot is optional. Uses the final filename extension. Changes affect subsequent clicks without reloading once file-link customization is installed."
         },
         "codexUiCustomizer.fileLinks.enabled": {
@@ -153,7 +161,8 @@
     "@vscode/vsce": "4.1.1"
   },
   "dependencies": {
-    "acorn": "8.15.0"
+    "acorn": "8.15.0",
+    "proper-lockfile": "4.1.2"
   },
   "overrides": {
     "@vscode/vsce": {

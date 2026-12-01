@@ -1,5 +1,7 @@
 "use strict";
 
+const { assertOperationLock } = require("./operation-lock");
+
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
@@ -143,14 +145,17 @@ class PlainTextPasteManager {
     if (Boolean(target.patched) === enabled) return this.status(enabled);
     if (enabled && !target.record) {
       await fs.mkdir(target.directory, { recursive: true });
+      await assertOperationLock();
       await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, hash: hash(target.source), source: target.source }), { flag: "wx", mode: 0o600 });
     }
     // Recheck immediately before replacement; never restore over other edits.
     if (await fs.readFile(target.file, "utf8") !== target.source) throw new Error("WebView module changed during plain-text paste operation.");
     const temporary = `${target.file}.codex-ui-${randomUUID()}.tmp`;
     try {
+      await assertOperationLock();
       await fs.writeFile(temporary, enabled ? (target.record?.source ?? target.source) + PATCH : target.record.source, { flag: "wx", mode: (await fs.stat(target.file)).mode });
       if (await fs.readFile(target.file, "utf8") !== target.source) throw new Error("WebView module changed before replacement.");
+      await assertOperationLock();
       await fs.rename(temporary, target.file);
     } finally {
       await fs.rm(temporary, { force: true });

@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.6.1
+
+- Show Apply/Remove progress and elapsed lock-wait time; use status-bar progress for automatic checks.
+- Use renewable leases for customization and file-link locks; keep status available during contention and provide confirmed recovery for local legacy locks.
+- Document when legacy-lock recovery is needed and how to use it.
+
 ## 0.6.0
 
 - Restore conversation filtering and pins after updating Codex to 26.1120.50957; retain support for 26.1111.21308.

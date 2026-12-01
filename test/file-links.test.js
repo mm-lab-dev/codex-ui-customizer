@@ -174,7 +174,7 @@ test("mismatched legacy evidence cannot become a managed original backup", async
   assert.equal((await f.manager.reconcile(true)).state, "failed");
   assert.equal(await fs.readFile(f.file, "utf8"), legacy);
   const target = await f.manager.target();
-  assert.deepEqual(await fs.readdir(target.directory), []);
+  assert.deepEqual((await fs.readdir(target.directory)).filter(name => name !== "operation.lock.owner.json"), []);
 });
 
 async function previousManagedFixture(t, revision = 1) {

@@ -1,8 +1,11 @@
 "use strict";
 
+const { assertOperationLock } = require("./operation-lock");
+
 const vscode = require("vscode");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const { DEFAULTS, sanitizeStyleConfig } = require("./style");
 const { discoverCssTargets } = require("./css-targets");
 const { installFileLinks } = require("./file-link-controller");
@@ -78,9 +81,13 @@ function stripExistingPatch(content) {
 }
 
 async function atomicWrite(file, content) {
-  const temp = `${file}.codex-ui-customizer.tmp`;
-  await fs.writeFile(temp, content, "utf8");
-  await fs.rename(temp, file);
+  const temp = `${file}.codex-ui-${randomUUID()}.tmp`;
+  try {
+    await assertOperationLock();
+    await fs.writeFile(temp, content, { flag: "wx", encoding: "utf8" });
+    await assertOperationLock();
+    await fs.rename(temp, file);
+  } finally { await fs.rm(temp, { force: true }); }
 }
 
 async function ensureBackup(file, original) {
@@ -89,6 +96,7 @@ async function ensureBackup(file, original) {
   try {
     await fs.access(backup);
   } catch {
+    await assertOperationLock();
     await fs.writeFile(backup, original, "utf8");
     log(`Backup created: ${backup}`);
   }
@@ -107,6 +115,7 @@ async function restoreBackupIfPresent(file) {
     if (withoutPatch.trimEnd() === backupContent.trimEnd()) {
       await atomicWrite(file, backupContent);
       log(`Restored backup: ${file}`);
+      await assertOperationLock();
       await fs.unlink(backup).catch(error => { error.changed = true; throw error; });
       return true;
     }
@@ -115,10 +124,12 @@ async function restoreBackupIfPresent(file) {
       const cleaned = withoutPatch.trimEnd() + "\n";
       await atomicWrite(file, cleaned);
       log(`Preserved newer CSS changes while removing customization: ${file}`);
+      await assertOperationLock();
       await fs.unlink(backup).catch(error => { error.changed = true; throw error; });
       return true;
     }
 
+    await assertOperationLock();
     await fs.unlink(backup);
     log(`Discarded stale backup without changing current CSS: ${backup}`);
     return false;

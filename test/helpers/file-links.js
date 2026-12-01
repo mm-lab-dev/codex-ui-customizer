@@ -18,7 +18,7 @@ async function fixture(t, source) {
   const file = path.join(extensionPath, "out", "extension.js");
   await fs.writeFile(file, source);
   const extension = { extensionPath, packageJSON: { main: "./out/extension.js", version: "26.1111.21308" } };
-  const options = { getExtension: () => extension, storageRoot: path.join(root, "backups"), legacyRoot: path.join(root, "legacy") };
+  const options = { getExtension: () => extension, storageRoot: path.join(root, "backups"), legacyRoot: path.join(root, "legacy"), lockOptions: { lockTimeoutMs: 150, retryMs: 5 } };
   return { root, file, source, extension, options, manager: new FileLinkManager(options) };
 }
 

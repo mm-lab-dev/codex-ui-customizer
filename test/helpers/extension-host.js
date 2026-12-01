@@ -10,7 +10,7 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
   await fs.mkdir(path.dirname(main), { recursive: true });
   try { await fs.access(main); } catch { await fs.writeFile(main, await sourcePromise); }
   const commands = new Map(), state = options.state ?? new Map();
-  const lines = [], errors = [], notices = [], executed = [], settingWrites = [];
+  const lines = [], errors = [], notices = [], executed = [], settingWrites = [], progresses = [];
   const extensionEvents = [], configEvents = [];
   let fileLinks, customizations;
   // Older CSS/file-link fixtures omit the IDE header/module; opt out there.
@@ -19,7 +19,15 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
   const information = (message, ...actions) => new Promise(resolve => notices.push({ message, actions, respond: resolve }));
   const disposable = { dispose() {} };
   const vscode = {
+    ProgressLocation: { Notification: 15, Window: 10 },
     window: {
+      withProgress: async (options, task) => {
+        const entry = { options, reports: [], active: true };
+        progresses.push(entry);
+        try { return await task({ report: report => entry.reports.push({ ...report }) }); }
+        catch (error) { entry.failed = true; throw error; }
+        finally { entry.active = false; }
+      },
       createOutputChannel: () => channel, showInformationMessage: information,
       showWarningMessage: (message, ...actions) => { errors.push(message); return information(message, ...actions); },
       showErrorMessage: message => errors.push(message),
@@ -71,7 +79,7 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
     get: key => state.get(key), update: async (key, value) => state.set(key, value),
   } };
   sandbox.module.exports.activate(context);
-  return { commands, lines, errors, fileLinks, customizations, settings, state, notices, executed, settingWrites,
+  return { commands, lines, errors, fileLinks, customizations, settings, state, notices, executed, settingWrites, progresses,
     dispose: () => context.subscriptions.forEach(d => d?.dispose?.()),
     updateEvent: () => extensionEvents.forEach(fn => fn()),
     setSetting: (key, value) => { settings[key] = value; configEvents.forEach(fn => fn({ affectsConfiguration: () => true })); },

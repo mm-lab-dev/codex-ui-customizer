@@ -5,6 +5,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
 const { analyze, transform, CURRENT_REVISION } = require("./file-link-transform");
+const { withOperationLock, assertOperationLock } = require("./operation-lock");
 
 const hash = data => createHash("sha256").update(data).digest("hex");
 const within = (root, file) => {
@@ -22,8 +23,10 @@ async function readOptional(file) {
 async function atomicWrite(file, content, beforeRename = async () => {}, mode = 0o600) {
   const temp = `${file}.codex-ui-${randomUUID()}.tmp`;
   try {
+    await assertOperationLock();
     await fs.writeFile(temp, content, { flag: "wx", mode });
     await beforeRename();
+    await assertOperationLock();
     await fs.rename(temp, file);
   } finally {
     await fs.rm(temp, { force: true });
@@ -32,8 +35,8 @@ async function atomicWrite(file, content, beforeRename = async () => {}, mode = 
 
 class FileLinkManager {
   constructor({ getExtension, storageRoot = path.join(os.homedir(), ".codex", "codex-ui-customizer", "file-links"),
-    legacyRoot = path.join(os.homedir(), ".codex", "fixes", "CODEX-MP4-LINK-01"), log = () => {} }) {
-    Object.assign(this, { getExtension, storageRoot, legacyRoot, log });
+    legacyRoot = path.join(os.homedir(), ".codex", "fixes", "CODEX-MP4-LINK-01"), log = () => {}, lockOptions = {} }) {
+    Object.assign(this, { getExtension, storageRoot, legacyRoot, log, lockOptions });
     this.runId = randomUUID();
     this.tail = Promise.resolve();
   }
@@ -111,20 +114,7 @@ class FileLinkManager {
   }
 
   async lock(target, operation) {
-    await fs.mkdir(target.directory, { recursive: true });
-    const lockFile = path.join(target.directory, "operation.lock");
-    let handle;
-    try { handle = await fs.open(lockFile, "wx"); } catch (error) {
-      if (error.code === "EEXIST") throw new Error(`Another file-link operation holds ${lockFile}. If no operation is running, inspect and remove the stale lock manually.`);
-      throw error;
-    }
-    try {
-      await handle.writeFile(JSON.stringify({ pid: process.pid, runId: this.runId }));
-      return await operation();
-    } finally {
-      await handle.close();
-      await fs.unlink(lockFile);
-    }
+    return withOperationLock(target.directory, operation, this.lockOptions);
   }
 
   async assertUnchanged(snapshot) {
@@ -152,6 +142,7 @@ class FileLinkManager {
     const originalHash = hash(original);
     const backupFile = path.join(snapshot.directory, `${originalHash}.original.js`);
     try {
+      await assertOperationLock();
       await fs.writeFile(backupFile, original, { flag: "wx", mode: 0o600 });
     } catch (error) {
       if (error.code !== "EEXIST") throw error;

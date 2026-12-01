@@ -1,5 +1,98 @@
 # Customization validation
 
+## Final release preparation — 0.6.1 — 2026-12-01 (Asia/Tokyo)
+
+README troubleshooting now distinguishes old locks left by 0.5.0/0.6.0 from new
+renewable leases. It documents the exact status/recovery commands, local-storage
+confirmation, closed-window requirement, refusal cases and retry/reload steps.
+The 35-second limit is per lock acquisition, not an overall queue timeout.
+
+Latest code validation: **137 tests passed** on Windows; dependency audit:
+**0 vulnerabilities**. Runtime dependency and packaged-source checks include
+proper-lockfile and its transitive dependencies. Artifact and checksum are in
+`dist/codex-ui-customizer-0.6.1.vsix` and `dist/SHA256SUMS`.
+
+Progress notifications were confirmed by the user earlier. The renewed lease
+protocol and recovery UI have automated coverage but still require a live VS Code
+smoke test. Linux/macOS CI execution remains pending; preparation does not imply
+those checks passed or authorize Marketplace publication.
+
+## 0.6.1 renewable-lock migration — 2026-12-01 (Asia/Tokyo)
+
+This supersedes the PID-only automatic-recovery prototype recorded below.
+Common customization and file-link resource locks now use proper-lockfile 4.1.2
+with the same `operation.lock` path (a directory in the new protocol). Old wx
+writers see EEXIST and do not run concurrently. All processes use a 5-second
+heartbeat and 30-second stale threshold, with a 35-second acquisition timeout.
+
+Async-local checks cover both outer and nested leases before state, backup and
+asset writes/renames. Compromise, expiration or directory identity replacement
+stops subsequent writes. Release and exit cleanup also check directory identity.
+Same-process requests serialize by canonical directory. These are advisory lease
+checks using device/inode identity and a per-acquisition token, avoiding Unix
+birthtime/ctime fallback assumptions. These are not kernel fencing:
+arbitrary suspension between a check and a filesystem
+call cannot be made atomic by this protocol. Shared/synced storage is unsupported.
+
+Legacy files (including unreadable or host-unknown metadata) are never reclaimed
+automatically. Recover Legacy Locks is an explicit modal command requiring the
+operator to confirm machine-local, non-shared storage and close other windows.
+It probes the PID only after confirmation and retains active/unverifiable owners,
+non-regular files, changed metadata and old recovery guards. It uses a separate
+renewable recovery lease, then preserves state and backup data. Both the common
+and file-link legacy locations are discovered. Cancellation performs no writes.
+
+Show Target and Status bypasses the write queue/lock and reads state without
+migrating it. It reports both lock locations and available host/PID metadata.
+Inspection during a running operation is a diagnostic snapshot, not a transaction.
+
+**137 tests passed** on Windows, including actual SIGKILL recovery, stale lease
+reclamation, multiple-process contention, heartbeat renewal, expired/replaced
+ownership checks, nested guards/progress, legacy retention, confirmed recovery
+through the command UI mock, and state/backup preservation. Dependency audit and
+package checks are recorded during packaging. A Windows/Linux/macOS Node 22 CI
+matrix is added; Linux/macOS runs remain pending until pushed. No installed
+extension or customer files were modified.
+
+## 0.6.1 progress presentation — 2026-12-01 (Asia/Tokyo)
+
+Manual Apply/Remove start a VS Code progress notification before entering the
+operation queue. Local queue waits and cross-window lock waits have distinct
+messages with elapsed seconds; acquisition restores the generic operation label.
+Automatic checks use Window/status-bar progress. No per-feature stages or
+cancellation controls are exposed; existing result/reload/log actions remain.
+Progress timers stop on success, failure or extension disposal.
+
+**126 tests passed**, no failures or skips. The VS Code API mock verifies progress
+location/lifetime, Japanese labels, local and cross-window waiting, elapsed time,
+feature errors and lock timeouts. Actual VS Code notification rendering remains
+a manual check. The lock-recovery prototype described below was superseded by
+the renewable-lock protocol above. Cross-platform CI remains a publication gate.
+
+## Superseded 0.6.1 PID-only recovery prototype — 2026-12-01 (Asia/Tokyo)
+
+The shared control lock now reads the existing 0.5.0 owner metadata and probes
+its PID. It reclaims the lock only when the OS reports ESRCH (no such process).
+Elapsed time alone never authorizes recovery. Live PIDs, permission-denied
+probes and malformed metadata remain protected.
+
+An exclusive recovery guard serializes reclaimers, and the owner is checked
+again under that guard before unlinking. Shared suspension state and customization
+backups are untouched. If recovery itself is interrupted while holding its guard,
+that guard is retained conservatively; unknown ownership and PID reuse are also
+not automatically resolved.
+
+Tests terminate an actual child lock owner, verify saved-state preservation and
+subsequent acquisition, and exercise concurrent reclaimers, active owners,
+permission-denied probes and an interrupted recovery guard. Existing cross-process
+contention and malformed-lock tests remain in place. No files in the affected
+user's environment were accessed or changed.
+
+Final suite: **122 passed**, no failures or skips. The lock/recovery suite also
+passed eight consecutive runs, including separate-process recovery contention.
+Transient Windows access errors during deletion are retried without reclaiming
+an unverified owner. Distribution artifact: `dist/codex-ui-customizer-0.6.1.vsix`.
+
 ## Final release preparation — 0.6.0 — 2026-12-01 (Asia/Tokyo)
 
 - The user confirmed that the corrected pin controls work after installing the

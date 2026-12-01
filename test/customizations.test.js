@@ -238,8 +238,14 @@ test("Remove waits for another window's in-flight apply and leaves both features
   const removal = f.h.commands.get("codexUiCustomizer.remove")().then(result => { removalFinished = true; return result; });
   await settle();
   const finishedDuringApply = removalFinished;
+  const progress = f.h.progresses.at(-1);
+  assert.equal(progress.options.location, 15);
+  assert.equal(progress.active, true);
+  assert.ok(progress.reports.some(report => report.message.includes("Waiting for another window")));
   release();
   await Promise.all([background, removal]);
+  assert.equal(progress.active, false);
+  assert.equal(progress.reports.at(-1).message, "Removing customizations…");
   assert.equal(finishedDuringApply, false);
   assert.equal(await fs.readFile(f.file, "utf8"), f.source);
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
@@ -275,4 +281,135 @@ test("changing the exclusion setting does not rewrite an installed current handl
   await f.h.commands.get("codexUiCustomizer.showTarget")();
   assert.ok(f.h.lines.some(line => line.includes('Excluded extensions: [".md","TXT"]')));
   assert.deepEqual(f.h.settingWrites, []);
+});
+
+test("manual Apply shows generic non-cancellable progress until completion", async t => {
+  const f = await setup(t, { language: "ja" });
+  let release, entered;
+  const gate = new Promise(resolve => { release = resolve; });
+  const paused = new Promise(resolve => { entered = resolve; });
+  const reconcile = f.h.fileLinks.reconcile.bind(f.h.fileLinks);
+  f.h.fileLinks.reconcile = async enabled => { entered(); await gate; return reconcile(enabled); };
+  const operation = f.h.commands.get("codexUiCustomizer.apply")();
+  try {
+    await paused;
+    const progress = f.h.progresses.at(-1);
+    assert.equal(progress.options.location, 15);
+    assert.equal(progress.options.cancellable, false);
+    assert.equal(progress.active, true);
+    assert.equal(progress.reports[0].message, "カスタマイズを適用しています…");
+    assert.ok(progress.reports.every(report => !/ピン|CSS|file.link/i.test(report.message)));
+    assert.equal(f.h.notices.length, 0);
+  } finally { release(); await operation; }
+  assert.equal(f.h.progresses.at(-1).active, false);
+  assert.equal(f.h.notices.length, 1);
+  assert.ok(f.h.notices[0].actions.includes("ウィンドウを再読み込み"));
+});
+
+test("automatic checks use status-bar progress and close it after feature failure", async t => {
+  const f = await setup(t, { settings: { autoApply: true } });
+  let release, entered;
+  const gate = new Promise(resolve => { release = resolve; });
+  const paused = new Promise(resolve => { entered = resolve; });
+  f.h.fileLinks.reconcile = async () => { entered(); await gate; throw Error("fixture failure"); };
+  const operation = f.h.customizations.autoCheck();
+  try {
+    await paused;
+    assert.equal(f.h.progresses.at(-1).options.location, 10);
+    assert.equal(f.h.progresses.at(-1).active, true);
+    assert.equal(f.h.notices.length, 0);
+  } finally { release(); await operation; }
+  assert.equal(f.h.progresses.at(-1).active, false);
+  assert.ok(f.h.errors.some(message => message.includes("Some operations failed")));
+});
+
+test("an immediately queued command shows local waiting time before it can start", async t => {
+  const f = await setup(t);
+  let release, entered, first = true;
+  const gate = new Promise(resolve => { release = resolve; });
+  const paused = new Promise(resolve => { entered = resolve; });
+  const reconcile = f.h.fileLinks.reconcile.bind(f.h.fileLinks);
+  f.h.fileLinks.reconcile = async enabled => { if (first) { first = false; entered(); await gate; } return reconcile(enabled); };
+  const applying = f.h.commands.get("codexUiCustomizer.apply")();
+  await paused;
+  const removing = f.h.commands.get("codexUiCustomizer.remove")();
+  const progress = f.h.progresses.at(-1);
+  try {
+    assert.ok(progress.reports.at(-1).message.includes("Waiting for the previous operation"));
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    assert.ok(progress.reports.some(report => /\([1-9]\d*s\)/.test(report.message)));
+    assert.equal(progress.active, true);
+  } finally { release(); await Promise.all([applying, removing]); }
+  assert.equal(progress.active, false);
+  assert.equal(progress.reports.at(-1).message, "Removing customizations…");
+  assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
+});
+
+test("lock timeout closes progress and reports failure without changing files", async t => {
+  const f = await setup(t, { stateStoreOptions: { lockTimeoutMs: 35, retryMs: 5 } });
+  const control = path.join(f.root, "control");
+  await fs.mkdir(control, { recursive: true });
+  await fs.writeFile(path.join(control, "operation.lock"), JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
+  await f.h.commands.get("codexUiCustomizer.apply")();
+  const progress = f.h.progresses.at(-1);
+  assert.ok(progress.reports.some(report => report.message.includes("Waiting for another window")));
+  assert.equal(progress.active, false);
+  assert.equal(progress.failed, true);
+  assert.ok(f.h.errors.some(message => message.includes("still holding")));
+  assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
+  assert.equal(await fs.readFile(f.file, "utf8"), f.source);
+  assert.equal(f.h.notices.length, 0);
+});
+
+test("status stays available while a legacy lock blocks Apply and never migrates state on read", async t => {
+  const f = await setup(t, { stateStoreOptions: { lockTimeoutMs: 150, retryMs: 5 } });
+  const control = path.join(f.root, "control");
+  await fs.mkdir(control, { recursive: true });
+  const source = JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() });
+  await fs.writeFile(path.join(control, "operation.lock"), source);
+  const apply = f.h.commands.get("codexUiCustomizer.apply")();
+  const status = await f.h.commands.get("codexUiCustomizer.showTarget")();
+  assert.equal(status.operationLock.state, "legacy");
+  assert.ok(f.h.lines.some(line => line.includes("Operation lock: legacy")));
+  await assert.rejects(fs.access(path.join(control, "state.json")), { code: "ENOENT" });
+  assert.equal(await fs.readFile(path.join(control, "operation.lock"), "utf8"), source);
+  await apply;
+});
+
+test("legacy recovery cancellation never touches a legacy lock", async t => {
+  const f = await setup(t), control = path.join(f.root, "control");
+  await fs.mkdir(control, { recursive: true });
+  const source = JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() });
+  await fs.writeFile(path.join(control, "operation.lock"), source);
+  const operation = f.h.commands.get("codexUiCustomizer.recoverLegacyLocks")();
+  for (let count = 0; count < 50 && !f.h.notices.length; count++) await new Promise(resolve => setTimeout(resolve, 5));
+  const notice = f.h.notices[0];
+  assert.ok(notice.message.includes("shared or synced storage"));
+  assert.equal(notice.actions[0].modal, true);
+  notice.respond(undefined);
+  await operation;
+  assert.equal(await fs.readFile(path.join(control, "operation.lock"), "utf8"), source);
+  await assert.rejects(fs.access(path.join(control, "legacy-recovery")), { code: "ENOENT" });
+});
+
+test("legacy recovery command restores an exited local owner's lock after confirmation", async t => {
+  const f = await setup(t), control = path.join(f.root, "control");
+  const child = require("node:child_process").fork(path.join(__dirname, "helpers", "customization-store-child.cjs"), [control], {
+    stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true,
+  });
+  const once = require("node:events").once, exited = once(child, "exit");
+  try { await once(child, "message"); }
+  finally { child.kill("SIGKILL"); await exited; }
+  const lock = path.join(control, "operation.lock");
+  const owner = JSON.parse(await fs.readFile(`${lock}.owner.json`, "utf8"));
+  await fs.rmdir(lock);
+  await fs.writeFile(lock, JSON.stringify({ pid: owner.pid, createdAt: owner.createdAt }));
+  const operation = f.h.commands.get("codexUiCustomizer.recoverLegacyLocks")();
+  for (let count = 0; count < 50 && !f.h.notices.length; count++) await new Promise(resolve => setTimeout(resolve, 5));
+  f.h.notices[0].respond("Recover exited legacy locks");
+  assert.equal(await operation, 1);
+  assert.equal((await f.h.customizations.inspect()).operationLock.state, "free");
+  assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
+  assert.equal(JSON.parse(await fs.readFile(path.join(control, "state.json"), "utf8")).suspended, true);
+  assert.equal((await f.h.commands.get("codexUiCustomizer.apply")()).suspended, false);
 });

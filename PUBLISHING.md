@@ -1,9 +1,18 @@
-# Release 0.6.0
+# Release 0.6.1
 
 Version **0.5.0** is released. Version **0.6.0** adds compatibility with Codex
 26.1120.50957 while retaining 26.1111.21308 support. Managed patch revision 10
 also repairs pin-state reads in existing revision 9 installs on Apply. Original
 backups and previous-version recovery fixtures are retained for upgrades.
+
+Version **0.6.1** adds progress UI and renewable leases using proper-lockfile 4.1.2.
+New leases renew every 5 seconds and expire after 30 seconds without renewal.
+Old file locks remain protected. Recover Legacy Locks requires explicit local,
+non-shared-storage confirmation and an exited PID; it does not require users to
+manually delete files. The previous PID-only automatic recovery was superseded.
+Run the Windows/Linux/macOS CI matrix before publishing; local verification is
+currently Windows only. Shared/synced filesystems are unsupported. Lease checks
+are advisory, not kernel fencing against suspension at any instruction.
 
 ## Prepare
 
@@ -17,11 +26,12 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-ui-customizer-0.6.0.vsix
+npm run package -- --out dist/codex-ui-customizer-0.6.1.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
-scripts, caches and previous VSIX files. Runtime dependency is `acorn`; the scoped
+scripts, caches and previous VSIX files. Runtime dependencies are `acorn` and
+`proper-lockfile` (with its transitive dependencies); the scoped
 minimatch override fixes a build-tool advisory without shipping minimatch.
 
 README previews can be regenerated with `scripts/render-readme-images.cjs`;

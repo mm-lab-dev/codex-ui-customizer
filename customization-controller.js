@@ -1,13 +1,15 @@
 "use strict";
 
 const { CustomizationStore } = require("./customization-store");
+const { assertOperationLock, inspectOperationLock, recoverLegacyOperationLock } = require("./operation-lock");
 
 const SUSPENDED_KEY = "customizations.suspended";
 
 function installCustomizations(vscode, context, { fileLinks, plainTextPaste, directoryFilter, applyCss, removeCss, inspectCss, log, getOutput, delay = 1200, stateStoreOptions = {} }) {
   const memory = new Map();
   const state = context.globalState ?? { get: key => memory.get(key), update: async (key, value) => memory.set(key, value) };
-  let timer, disposed = false, tail = Promise.resolve(), reloadPending = false;
+  let timer, disposed = false, tail = Promise.resolve(), reloadPending = false, pendingOperations = 0;
+  const progressTimers = new Set();
   let sharedSuspended = state.get(SUSPENDED_KEY) === true;
   const store = new CustomizationStore({ getExtension: () => vscode.extensions.getExtension("openai.chatgpt"), ...stateStoreOptions });
   const config = () => vscode.workspace.getConfiguration("codexUiCustomizer");
@@ -25,17 +27,52 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     remove: "カスタマイズを解除しました。設定値は保持し、Applyまで自動適用を停止します。",
     failure: "一部の処理に失敗しました。出力で各機能の状態を確認してください。",
     save: "作業を保存してから、ボタンでウィンドウを再読み込みしてください。",
+    applying: "カスタマイズを適用しています…", removing: "カスタマイズを解除しています…", checking: "カスタマイズを確認しています…",
+    waitingLocal: "先の処理が終わるのを待っています…", waitingLock: "別ウィンドウの処理を待っています…", seconds: "秒",
+    recover: "終了済みの旧ロックを復旧", recoverConfirm: "この保存先が現在のマシン専用で、ほかのVS Codeウィンドウをすべて閉じた場合のみ続行してください。共有・同期された保存先では実行しないでください。所有プロセスの終了を確認できた旧ロックだけを復旧します。",
+    recovered: "旧ロックを復旧しました。必要に応じてApplyまたはRemoveを再実行してください。", noLegacy: "復旧対象の旧ロックはありません。",
   } : {
     reload: "Reload Window", output: "Show Output",
     apply: "Customizations applied according to Settings.",
     remove: "Customizations removed. Settings are preserved; automatic application is suspended until Apply.",
     failure: "Some operations failed. See Output for each feature's state.",
     save: "Save your work, then use the button to reload this window.",
+    applying: "Applying customizations…", removing: "Removing customizations…", checking: "Checking customizations…",
+    waitingLocal: "Waiting for the previous operation…", waitingLock: "Waiting for another window’s operation…", seconds: "s",
+    recover: "Recover exited legacy locks", recoverConfirm: "Continue only if this storage belongs exclusively to this machine and all other VS Code windows are closed. Do not continue for shared or synced storage. Only legacy locks whose owner has exited will be recovered.",
+    recovered: "Legacy locks recovered. Run Apply or Remove again if needed.", noLegacy: "No legacy locks need recovery.",
   };
 
-  function queue(operation) {
+  function withProgress(action, explicit, operation) {
+    const running = action === "apply" ? ui.applying : action === "remove" ? ui.removing : ui.checking;
+    return vscode.window.withProgress({
+      location: explicit ? vscode.ProgressLocation.Notification : vscode.ProgressLocation.Window,
+      title: "Codex UI Customizer", cancellable: false,
+    }, async progress => {
+      let phase = "running", since = Date.now();
+      const report = () => {
+        if (disposed) return;
+        const waiting = phase !== "running";
+        const message = phase === "local" ? ui.waitingLocal : phase === "lock" ? ui.waitingLock : running;
+        progress.report({ message: message + (waiting ? ` (${Math.floor((Date.now() - since) / 1000)}${ui.seconds})` : "") });
+      };
+      const onPhase = next => {
+        if (phase === next) return;
+        phase = next; since = Date.now(); report();
+      };
+      report();
+      const refresh = setInterval(() => { if (phase !== "running") report(); }, 1000);
+      refresh.unref?.(); progressTimers.add(refresh);
+      try { return await operation(onPhase); }
+      finally { clearInterval(refresh); progressTimers.delete(refresh); }
+    });
+  }
+  function queue(operation, onPhase = () => {}) {
+    if (pendingOperations) onPhase("local");
+    pendingOperations++;
     const next = tail.then(() => {
       if (disposed) return;
+      onPhase("running");
       return store.withLock(async control => {
         if (disposed) return;
         const saved = await control.read();
@@ -44,13 +81,13 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
         sharedSuspended = saved ?? (state.get(SUSPENDED_KEY) === true);
         if (saved === null) await control.write(sharedSuspended);
         return operation(control);
-      });
-    });
+      }, { onWait: () => onPhase("lock"), onAcquired: () => onPhase("running") });
+    }).finally(() => { pendingOperations--; });
     tail = next.catch(() => {});
     return next;
   }
   async function safe(feature, operation) {
-    try { return await operation(); } catch (error) {
+    try { await assertOperationLock(); return await operation(); } catch (error) {
       log(`${feature} failed: ${error?.stack ?? error}`);
       return { state: "failed", changed: error?.changed === true, reason: String(error) };
     }
@@ -78,19 +115,25 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
       if (choice === ui.output) getOutput().show(true);
     }).catch(error => log(`Customization notification action failed: ${error.stack ?? error}`));
   }
-  function printMode() {
+  function printMode(observedSuspended = suspended()) {
     const channel = getOutput();
     channel.appendLine(`Extension host: ${vscode.env.remoteName ?? "local"}`);
-    channel.appendLine(`Automatic application: ${automatic()}; suspended by Remove: ${suspended()}`);
+    channel.appendLine(`Automatic application: ${automatic()}; suspended by Remove: ${observedSuspended}`);
     channel.appendLine(`Settings fileLinks.enabled: ${selected()} (Apply/Remove do not change settings)`);
     channel.appendLine(`Excluded extensions: ${JSON.stringify(config().get("fileLinks.excludedExtensions", []))}`);
     channel.appendLine(`Settings plainTextPaste.enabled: ${pasteSelected()}`);
     channel.appendLine(`Settings directoryFilter.enabled: ${directorySelected()}`);
   }
   async function inspect() {
-    printMode();
+    const saved = await store.readState();
+    const observedSuspended = saved ?? suspended();
+    printMode(observedSuspended);
+    const operationLock = await store.inspectLock();
+    getOutput().appendLine(`Operation lock: ${operationLock.state}; ${operationLock.file}${operationLock.owner ? `; owner=${JSON.stringify(operationLock.owner)}` : ""}${operationLock.reason ? `; ${operationLock.reason}` : ""}`);
     const css = await safe("CSS target detection", inspectCss);
     const links = await safe("File-link inspection", () => fileLinks.inspect(selected()));
+    const fileLinkOperationLock = links.backup ? await inspectOperationLock(links.backup) : undefined;
+    if (fileLinkOperationLock) getOutput().appendLine(`File-link operation lock: ${fileLinkOperationLock.state}; ${fileLinkOperationLock.file}${fileLinkOperationLock.owner ? `; owner=${JSON.stringify(fileLinkOperationLock.owner)}` : ""}${fileLinkOperationLock.reason ? `; ${fileLinkOperationLock.reason}` : ""}`);
     const paste = await safe("Plain-text paste inspection", () => plainTextPaste.inspect(pasteSelected()));
     const directory = await safe("Directory-filter inspection", () => directoryFilter.inspect(directorySelected()));
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
@@ -98,7 +141,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     if (css.state === "failed") getOutput().appendLine(`CSS: failed; ${css.reason}`);
     const pending = reloadPending || links.state === "reload-pending";
     getOutput().appendLine(`Reload pending in this extension host: ${pending}`);
-    return { action: "inspect", suspended: suspended(), reloadPending: pending, css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory };
+    return { action: "inspect", suspended: observedSuspended, reloadPending: pending, operationLock, fileLinkOperationLock, css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory };
   }
   async function reconcile(action, explicit) {
     printMode();
@@ -118,26 +161,48 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
   }
   function apply() {
     clearTimeout(timer);
-    return queue(async control => {
+    return withProgress("apply", true, onPhase => queue(async control => {
       await control.write(false);
       sharedSuspended = false;
       await state.update(SUSPENDED_KEY, false);
       return reconcile("apply", true);
-    });
+    }, onPhase));
   }
   function remove() {
     clearTimeout(timer);
-    return queue(async control => {
+    return withProgress("remove", true, onPhase => queue(async control => {
       // Persist before restoring, including when a restore fails. Later events
       // can inspect but cannot reapply either feature until explicit Apply.
       await control.write(true);
       sharedSuspended = true;
       await state.update(SUSPENDED_KEY, true);
       return reconcile("remove", true);
-    });
+    }, onPhase));
   }
   function autoCheck() {
-    return queue(() => automatic() && !suspended() ? reconcile("apply", false) : inspect());
+    return withProgress(automatic() && !suspended() ? "apply" : "inspect", false,
+      onPhase => queue(() => automatic() && !suspended() ? reconcile("apply", false) : inspect(), onPhase));
+  }
+  async function recoverLocks() {
+    const directories = [await store.directory()];
+    try { if (fileLinks.manager) directories.push((await fileLinks.manager.target()).directory); }
+    catch (error) { log(`File-link lock discovery failed: ${error.message}`); }
+    const candidates = [];
+    for (const directory of directories) if ((await inspectOperationLock(directory)).state === "legacy") candidates.push(directory);
+    if (!candidates.length) { void vscode.window.showInformationMessage(`Codex UI Customizer: ${ui.noLegacy}`); return; }
+    const choice = await vscode.window.showWarningMessage(`Codex UI Customizer: ${ui.recoverConfirm}\n${candidates.join("\n")}`, { modal: true }, ui.recover);
+    if (choice !== ui.recover || disposed) return;
+    const recovered = await withProgress("inspect", true, async onPhase => {
+      let count = 0;
+      for (const directory of candidates) if (await recoverLegacyOperationLock(directory, { confirmedLocal: true,
+        onWait: () => onPhase("lock"), onAcquired: () => onPhase("running") })) {
+        count++; log(`Legacy lock recovered: ${directory}`);
+      }
+      return count;
+    });
+    log(`Legacy lock recovery: ${recovered} lock(s) recovered after local-storage confirmation.`);
+    void vscode.window.showInformationMessage(`Codex UI Customizer: ${ui.recovered}`);
+    return recovered;
   }
   function schedule() {
     if (disposed) return;
@@ -156,16 +221,21 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
       void vscode.window.showErrorMessage(`Codex UI Customizer: ${String(error)}`);
     }
   });
-  function dispose() { disposed = true; clearTimeout(timer); }
+  function dispose() {
+    disposed = true; clearTimeout(timer);
+    for (const refresh of progressTimers) clearInterval(refresh);
+    progressTimers.clear();
+  }
   context.subscriptions.push(
     register("codexUiCustomizer.apply", apply),
     register("codexUiCustomizer.remove", remove),
-    register("codexUiCustomizer.showTarget", () => queue(async () => {
+    register("codexUiCustomizer.recoverLegacyLocks", recoverLocks),
+    register("codexUiCustomizer.showTarget", async () => {
       getOutput().clear();
       const result = await inspect();
       getOutput().show(true);
       return result;
-    })),
+    }),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration("codexUiCustomizer")) schedule();
     }),
@@ -173,7 +243,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     { dispose }
   );
   schedule();
-  return { apply, remove, autoCheck, inspect: () => queue(inspect), schedule, dispose };
+  return { apply, remove, autoCheck, inspect, schedule, dispose };
 }
 
 module.exports = { installCustomizations, SUSPENDED_KEY };

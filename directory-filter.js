@@ -1,5 +1,7 @@
 "use strict";
 
+const { assertOperationLock } = require("./operation-lock");
+
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
@@ -256,19 +258,26 @@ class DirectoryFilterManager {
       // Retain the previous installed hash until replacement succeeds. A window
       // closed between backup update and asset replacement can resume safely.
       if (target.patched && target.source !== target.patchedSource) record.previousPatchedHash = digest(target.source);
-      if (!target.record) await fs.writeFile(target.recordFile, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+      if (!target.record) {
+        await assertOperationLock();
+        await fs.writeFile(target.recordFile, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+      }
       else {
         const recordTemp = `${target.recordFile}.${randomUUID()}.tmp`;
         try {
+          await assertOperationLock();
           await fs.writeFile(recordTemp, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+          await assertOperationLock();
           await fs.rename(recordTemp, target.recordFile);
         } finally { await fs.rm(recordTemp, { force: true }); }
       }
     }
     const temporary = `${target.file}.codex-ui-${randomUUID()}.tmp`;
     try {
+      await assertOperationLock();
       await fs.writeFile(temporary, enabled ? target.patchedSource : target.record.source, { flag: "wx", mode: (await fs.stat(target.file)).mode });
       if (await fs.readFile(target.file, "utf8") !== target.source) throw new Error("Directory-filter module changed before replacement.");
+      await assertOperationLock();
       await fs.rename(temporary, target.file);
     } finally { await fs.rm(temporary, { force: true }); }
   }
