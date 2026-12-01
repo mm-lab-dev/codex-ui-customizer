@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const hash = value => createHash("sha256").update(value).digest("hex");
 const { createConversationPins } = require("./conversation-pins");
 const { createPersistentPinState } = require("./persistent-pin-state");
+const { createPinRefresh } = require("./pin-refresh");
 
 // Injected into the IDE header module, where both the home preview and the
 // searchable history popover obtain their merged conversation list.
@@ -140,14 +141,16 @@ function transformHeader(source) {
   let result = source;
   for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
   let injected = `
-/* codex-ui-customizer:directory-filter:ide-header:v10 */
+/* codex-ui-customizer:directory-filter:ide-header:v11 */
 import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
-var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins;
+var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins,__cucDirectoryPinRefresh;
+function __cucDirectoryNoPinRefresh(){return ()=>{}}
 function __cucDirectoryUsePins(){
  const scope=w(Fe),query=g(__cucDirectoryPinsQuery);
  const saved=C(__cucDirectoryStateQuery,__cucDirectoryPersistedPins.key);
  const persisted=c().useMemo(()=>__cucDirectoryPersistedPins.read(saved.data),[saved.data]);
  const native=__cucDirectoryBridge?.pinnedThreads!=null;
+ const refreshed=c().useSyncExternalStore(native?__cucDirectoryNoPinRefresh:__cucDirectoryPinRefresh.subscribe,__cucDirectoryPinRefresh.getSnapshot);
  const hostFor=c().useCallback(id=>__cucDirectoryPinHost(scope.get,id),[scope]);
  const canChange=c().useCallback(row=>{if(!__cucDirectoryPersistedPins.validRow(row))return false;if(!native)return true;const host=hostFor(row.conversationId);return host==null?row.hostId==="local":host===row.hostId},[hostFor,native]);
  const set=c().useCallback(async(row,pinned)=>{
@@ -160,15 +163,17 @@ function __cucDirectoryUsePins(){
   }
   if(!__cucDirectoryBridge?.applicationState)return false;
   await __cucDirectoryUpdateState(scope,__cucDirectoryPersistedPins.key,value=>__cucDirectoryPersistedPins.update(value,row,pinned));
-  const confirmed=await __cucDirectoryAwaitRpc(__cucDirectoryBridge.applicationState.read(__cucDirectoryPersistedPins.key));
-  return __cucDirectoryPersistedPins.has(confirmed.value,row)===pinned;
+  const confirmed=await __cucDirectoryPinRefresh.refresh({afterPending:true});
+  return __cucDirectoryPersistedPins.has(confirmed,row)===pinned;
  },[scope,canChange,native,hostFor]);
- return{data:native?query.data:saved.isPending||saved.isLoading||saved.isError||persisted.error?undefined:persisted.data,error:native?query.isError:saved.isError||persisted.error,hostFor,canChange,set};
+ const display=refreshed.data||refreshed.error?refreshed:saved.isPending||saved.isLoading||saved.isError?{error:saved.isError}:persisted;
+ return{data:native?query.data:display.data,error:native?query.isError:display.error,hostFor,canChange,set};
 }
 function __cucDirectoryGet(){
  if(!__cucDirectoryRuntime){
   __cucDirectoryInitPins();
   __cucDirectoryPersistedPins=(__CUC_PERSIST_FACTORY__)();
+  __cucDirectoryPinRefresh=(__CUC_REFRESH_FACTORY__)({read:async()=>(await __cucDirectoryAwaitRpc(__cucDirectoryBridge.applicationState.read(__cucDirectoryPersistedPins.key))).value,decode:__cucDirectoryPersistedPins.read,window,document});
   let storage;try{storage=window.localStorage}catch{}
   __cucDirectoryPins=(__CUC_PINS_FACTORY__)(c(),y().jsx,__cucDirectoryUsePins,document.documentElement.lang.startsWith("ja"));
   __cucDirectoryRuntime=(__CUC_SCOPE_FACTORY__)(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
@@ -215,6 +220,7 @@ function De({__cucDirectorySummary:row,...props}){
     for (const [start, end, replacement] of edits.reverse()) injected = injected.slice(0, start) + replacement + injected.slice(end);
   }
   injected = injected.replace("__CUC_PERSIST_FACTORY__", createPersistentPinState.toString())
+    .replace("__CUC_REFRESH_FACTORY__", createPinRefresh.toString())
     .replace("__CUC_PINS_FACTORY__", createConversationPins.toString())
     .replace("__CUC_SCOPE_FACTORY__", createHeaderDirectoryFilter.toString());
   result += injected;

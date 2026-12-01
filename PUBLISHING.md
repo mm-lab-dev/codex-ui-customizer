@@ -1,4 +1,8 @@
-# Release 0.6.1
+# Release 0.6.2
+
+Version **0.6.2** refreshes saved pins when a Codex window regains focus or its
+view becomes visible, and every three seconds while visible. The managed header
+patch advances to revision 11.
 
 Version **0.5.0** is released. Version **0.6.0** adds compatibility with Codex
 26.1120.50957 while retaining 26.1111.21308 support. Managed patch revision 10
@@ -26,7 +30,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-ui-customizer-0.6.1.vsix
+npm run package -- --out dist/codex-ui-customizer-0.6.2.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
@@ -49,6 +53,8 @@ node scripts/render-readme-images.cjs
 
 - Install the VSIX manually, run Apply, wait for completion, then reload. Verify
   all/cwd, pin persistence, the open-chat pin, paste, and optional file opening.
+- In two windows using the same history, pin and unpin a chat in one window and
+  verify the other window reflects the saved state.
 - Check the Remote-SSH host if publishing Remote-SSH compatibility claims.
 - Commit and push source/README images to the configured repository so the image
   URLs rewritten by vsce are accessible. Publisher is `mm-lab`.

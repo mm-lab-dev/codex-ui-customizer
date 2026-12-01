@@ -167,7 +167,18 @@ check(popup().querySelector('[data-cuc-directory-scope]'),'conversation history 
 routePath='/new';render();await tick();
 check(document.querySelectorAll('[data-cuc-directory-scope]').length===1&&!popup().contains(document.querySelector('[data-cuc-directory-scope]')),'home mode must show one header toggle');
 check(document.querySelector('[data-cuc-scope="all"]').textContent==='all','lowercase all label');
-window.__cucTest={resetPins:async ids=>{const value={schema:1,pins:ids.map(id=>({hostId:conversations.find(row=>row.conversationId===id).hostId,conversationId:id}))};await __cucDirectoryBridge.applicationState.write('codex-ui-customizer.pins.v1',value);savedQuery={data:value};render()},route:pathname=>{routePath=pathname;render()}};
+// Simulate another extension host updating storage without updating this
+// webview's query cache. Both surfaces must follow the refreshed saved state.
+routePath='/local/A1';render();await tick();
+const externalState=async ids=>{const value={schema:1,pins:ids.map(id=>({hostId:conversations.find(row=>row.conversationId===id).hostId,conversationId:id}))};await __cucDirectoryBridge.applicationState.write('codex-ui-customizer.pins.v1',value);window.dispatchEvent(new Event('focus'));await tick()};
+await externalState(['A1']);
+check(document.querySelector('[data-cuc-header-pin="A1"] button').getAttribute('aria-pressed')==='true','header missed external pin');
+check(popup().querySelector('[data-cuc-pin-id="A1"]').getAttribute('aria-pressed')==='true','history missed external pin');
+await externalState([]);
+check(document.querySelector('[data-cuc-header-pin="A1"] button').getAttribute('aria-pressed')==='false','header missed external unpin');
+check(popup().querySelector('[data-cuc-pin-id="A1"]').getAttribute('aria-pressed')==='false','history missed external unpin');
+routePath='/new';render();await tick();
+window.__cucTest={resetPins:externalState,route:pathname=>{routePath=pathname;render()}};
 check(failures.length===0,'React errors: '+failures.join(' | '));
 document.getElementById('result').textContent='PASS: header pin stays visible/clickable after unpin and metadata/host refetch; independent row CSS; no stale route targets; saved pin sync; all/cwd; hover/focus; native history/search; layout; persistence; no React errors';
 }catch(error){document.getElementById('result').textContent='FAIL: '+error.stack}})();

@@ -214,7 +214,7 @@ class DirectoryFilterManager {
     if (record && source !== record.source && source !== patchedSource) throw new Error("Directory-filter module changed since backup; refusing to overwrite it.");
     return { ...target, source, record, patchedSource, patched: source === patchedSource };
   }
-  async snapshot(validate = true) { return this.snapshotFile(await this.target(), transformHeader, validate, 10); }
+  async snapshot(validate = true) { return this.snapshotFile(await this.target(), transformHeader, validate, 11); }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
   async inspect(enabled) {
     try {
@@ -254,7 +254,7 @@ class DirectoryFilterManager {
     if (enabled) {
       await fs.mkdir(target.directory, { recursive: true });
       const record = { file: target.file, hash: target.record?.hash ?? digest(target.source), source: target.record?.source ?? target.source,
-        patchedHash: digest(target.patchedSource), revision: 10 };
+        patchedHash: digest(target.patchedSource), revision: 11 };
       // Retain the previous installed hash until replacement succeeds. A window
       // closed between backup update and asset replacement can resume safely.
       if (target.patched && target.source !== target.patchedSource) record.previousPatchedHash = digest(target.source);

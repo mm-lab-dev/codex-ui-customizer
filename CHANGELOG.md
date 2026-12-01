@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.6.2
+
+- Refresh saved pins when returning to a Codex window and periodically while its view is visible.
+
 ## 0.6.1
 
 - Show Apply/Remove progress and elapsed lock-wait time; use status-bar progress for automatic checks.
