@@ -62,7 +62,7 @@ After changing installation-related settings, run **Apply** and reload when prom
 
 **Run Remove and reload before uninstalling.** Managed originals are checked before restoration; unexpected edits are not overwritten. Reinstalling/updating Codex also replaces patched assets.
 
-Conversation controls target the reviewed Codex **26.1111.21308** IDE layout. Other builds may be unsupported. Remote-SSH uses that host's files and pin state; interactive Remote-SSH validation is still limited. No telemetry, external services, authentication-token access, or conversation-message inspection is added.
+Conversation controls support the reviewed Codex **26.1111.21308** and **26.1120.50957** IDE layouts. Other builds may be unsupported. Remote-SSH uses that host's files and pin state; interactive Remote-SSH validation is still limited. No telemetry, external services, authentication-token access, or conversation-message inspection is added.
 
 Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues). Exclude conversation contents and credentials.
 

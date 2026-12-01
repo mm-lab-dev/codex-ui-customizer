@@ -1,7 +1,9 @@
-# Release 0.5.0
+# Release 0.6.0
 
-Unpublished 0.5.x/0.6.x iterations are consolidated into **0.5.0**. Internal patch
-revisions and previous-version recovery fixtures stay unchanged for local upgrades.
+Version **0.5.0** is released. Version **0.6.0** adds compatibility with Codex
+26.1120.50957 while retaining 26.1111.21308 support. Managed patch revision 10
+also repairs pin-state reads in existing revision 9 installs on Apply. Original
+backups and previous-version recovery fixtures are retained for upgrades.
 
 ## Prepare
 
@@ -15,7 +17,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-ui-customizer-0.5.0.vsix
+npm run package -- --out dist/codex-ui-customizer-0.6.0.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
@@ -40,7 +42,6 @@ node scripts/render-readme-images.cjs
 - Check the Remote-SSH host if publishing Remote-SSH compatibility claims.
 - Commit and push source/README images to the configured repository so the image
   URLs rewritten by vsce are accessible. Publisher is `mm-lab`.
-- A local unreleased 0.6.x install may require a forced/manual VSIX downgrade.
 
 Publishing is a separate action: upload the VSIX to the Marketplace, or authenticate
 the publisher and run `npm run publish`. Preparation does not publish, push or tag.

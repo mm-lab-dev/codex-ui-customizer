@@ -175,9 +175,11 @@ class DirectoryFilterManager {
   async target() {
     const legacy = await this.legacyTarget();
     const assets = path.dirname(legacy.file), main = await fs.readFile(legacy.file, "utf8");
-    if (!main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
-    if (!["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"].every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
-    if (!["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"].every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
+    const modern = main.includes("Vy=K(Q,({get:e})=>Ey(e,rm.LOCAL_PROJECTS)??{})");
+    if (modern ? !main.includes("Vy as JEn") : !main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
+    if (!(modern ? ["G$ as FJ", "YE as ncn", "XE as tcn", "ZE as Qsn"] : ["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
+    // Use the value-selecting query (xbt), not the raw {value} query (Dy).
+    if (!(modern ? ["zg as fPn", "xbt as MDn", "mbt as IDn", "y_ as cNn"] : ["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
     const candidates = [];
     for (const name of await fs.readdir(assets)) {
       if (!/^header-[\w-]+\.js$/.test(name) || !main.includes(`./${name}`)) continue;
@@ -210,7 +212,7 @@ class DirectoryFilterManager {
     if (record && source !== record.source && source !== patchedSource) throw new Error("Directory-filter module changed since backup; refusing to overwrite it.");
     return { ...target, source, record, patchedSource, patched: source === patchedSource };
   }
-  async snapshot(validate = true) { return this.snapshotFile(await this.target(), transformHeader, validate, 9); }
+  async snapshot(validate = true) { return this.snapshotFile(await this.target(), transformHeader, validate, 10); }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
   async inspect(enabled) {
     try {
@@ -250,7 +252,7 @@ class DirectoryFilterManager {
     if (enabled) {
       await fs.mkdir(target.directory, { recursive: true });
       const record = { file: target.file, hash: target.record?.hash ?? digest(target.source), source: target.record?.source ?? target.source,
-        patchedHash: digest(target.patchedSource), revision: 9 };
+        patchedHash: digest(target.patchedSource), revision: 10 };
       // Retain the previous installed hash until replacement succeeds. A window
       // closed between backup update and asset replacement can resume safely.
       if (target.patched && target.source !== target.patchedSource) record.previousPatchedHash = digest(target.source);

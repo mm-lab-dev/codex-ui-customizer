@@ -2,7 +2,7 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex UI Customizer (Unofficial)",
   "description": "Filter Codex chats by folder, pin conversations, style your messages, paste plain text, and open files in VS Code.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

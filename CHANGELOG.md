@@ -1,5 +1,10 @@
 # Change Log
 
+## 0.6.0
+
+- Restore conversation filtering and pins after updating Codex to 26.1120.50957; retain support for 26.1111.21308.
+- Fix pin-state reads so pin/unpin works in both history and the open-chat header.
+
 ## 0.5.0
 
 - Add all/cwd conversation filtering, inline folder labels, and persistent pins in history and the open-chat header; enabled by default.

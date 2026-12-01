@@ -1,5 +1,59 @@
 # Customization validation
 
+## Final release preparation — 0.6.0 — 2026-12-01 (Asia/Tokyo)
+
+- The user confirmed that the corrected pin controls work after installing the
+  updated VSIX in VS Code with Codex 26.1120.50957.
+- Final unit checks: **117 passed**, no failures or skips. Dependency audit:
+  **0 vulnerabilities**, including development dependencies.
+- Package/lockfile/VSIX versions are 0.6.0. The package contains the corrected
+  revision 10 adapters and both README images; development files are excluded.
+- Release artifact: `dist/codex-ui-customizer-0.6.0.vsix`. Its SHA-256 checksum is
+  recorded in `dist/SHA256SUMS`. Publication, push and tagging are separate steps.
+
+## 0.6.0 pin-state query correction — 2026-12-01 (Asia/Tokyo)
+
+The first 26.1120 adapter selected `Dy`/`jDn`, whose query data is a `{value}`
+envelope. The pin codec expects the saved value itself. This made the pin state
+invalid and disabled both history and header controls. The corrected adapter
+selects `xbt`/`MDn`, the native value-selecting equivalent of the old `ly` query.
+
+Regression coverage executes the real native query selectors for empty, pinned
+and unpinned state and checks which exported query the generated adapter imports.
+Earlier browser mocks already supplied the unwrapped value, so the previous
+browser checks could not expose this integration error.
+
+Patch revision 10 migrates already-installed revision 9 assets on Apply, retaining
+the same saved pin key and verified original backup. Upgrade/idempotency/exact
+restoration tests cover the previously generated 26.1120 revision 9 header.
+
+**117 unit tests passed**, no failures or skips. The new header browser harness
+and trusted pointer/focus/full-document persistence checks also passed with the
+corrected adapter and mocked host services.
+
+## Release 0.6.0: Codex 26.1120.50957 compatibility — 2026-12-01 (Asia/Tokyo)
+
+The workspace catalog and native header bindings changed after 26.1111.21308.
+A second reviewed adapter verifies the new catalog exports and exact hashes of
+the native header, preview, merged-list and history functions before patching.
+The original layout adapter and persistent pin key remain unchanged; the pin
+query correction above advances the managed patch revision to 10.
+
+0.5.0 has been released; this compatibility update is packaged separately as
+`dist/codex-ui-customizer-0.6.0.vsix`. Earlier 0.6.x headings below describe
+unpublished development iterations, not this release's version history.
+
+- **115 unit tests passed**, including new-version apply/idempotency/exact
+  restore and changed-catalog/header rejection.
+- Both versions passed the browser harness using their real native header,
+  history/search and preview functions with mocked host services and row widgets.
+- The new version passed trusted pointer/keyboard and fresh-document pin
+  persistence checks with the mock persistent host.
+- Discovery succeeded against the installed 26.1120.50957 assets read-only;
+  applying and restoring copied assets under `.tmp` produced exact originals.
+- No installed Codex files were modified. Live VS Code reload and Remote-SSH
+  validation remain manual.
+
 ## Release preparation — 0.5.0 — 2026-12-01 (Asia/Tokyo)
 
 Unpublished 0.5.x/0.6.x work is consolidated into release 0.5.0. Internal patch

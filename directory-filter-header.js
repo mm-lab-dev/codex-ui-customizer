@@ -96,7 +96,17 @@ function transformHeader(source) {
   if (source.includes("__cucDirectory") || source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized directory-filter header patch.");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const functions = new Map(ast.body.filter(node => node.type === "FunctionDeclaration").map(node => [node.id.name, node]));
-  const hashes = {
+  const modern = source.includes("Q1t as De");
+  const names = modern ? { Pt: "Mt", pt: "dt", zt: "Rt", Zt: "Zt", Wt: "Wt", Ft: "Nt", _t: "ht" } : {};
+  const hashes = modern ? {
+    Pt: "80d87ca5e3a80fe5817a4b49d6a3c7ffbc2454bb10253fe8ef334928451702f4",
+    pt: "91b8641e71f713d8fbccaa5e87edc0d9d5ff71f12ebf0a187157a20074de0abb",
+    zt: "a4da0a27f39be4f2b328414a43a2d2dbe1972f257384ddf3eb32043432d27c14",
+    Zt: "af22e292ae2eb90bc854194c49805d286974e73f818ca95672a74608f4417a12",
+    Wt: "a4e2aeed27bb47acab1f6549fc857ff3b060d1c2f3dd152a909739a09f206f7b",
+    Ft: "22cde6a55fa13100ea57b97925555ce09168e28dab644944b24f2de25ba5b71f",
+    _t: "51df2f317479af04f4ae84f65c996ce8bfb2ef760448ff46ca04136fbaeaf6d1",
+  } : {
     Pt: "9d2a520c88d3acd1a76c0fa835b2016589da69233a2d91ea7a26ca4d78ab5bad",
     pt: "92b34785ac3be41680a2544305bd8eb333cbee534ade6677f0087a071ee0710e",
     zt: "99014c730ad5cd5efc7db51dc14e996762e5a2346de7475ac2563ef2694856a2",
@@ -106,21 +116,22 @@ function transformHeader(source) {
     _t: "f9af6b03d57ab1caef3d8b8c4bcf1cb0978ec651a1a4c467779a180f60be9dce",
   };
   for (const [name, expected] of Object.entries(hashes)) {
-    const node = functions.get(name);
+    const node = functions.get(names[name] ?? name);
     if (!node || hash(source.slice(node.start, node.end)) !== expected) throw Error(`Unsupported IDE directory-filter adapter: ${name}.`);
   }
   const imports = ast.body.filter(node => node.type === "ImportDeclaration");
-  const main = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "SF" && spec.local.name === "De"));
-  const react = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "Mtt" && spec.local.name === "c"));
-  const summary = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "$Zt" && spec.local.name === "j"));
+  const main = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (modern ? "NR" : "SF") && spec.local.name === (modern ? "we" : "De")));
+  const react = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (modern ? "Ant" : "Mtt") && spec.local.name === (modern ? "r" : "c")));
+  const summary = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (modern ? "DQt" : "$Zt") && spec.local.name === "j"));
   if (!main || !react || !summary || !/^\.\/app-initial-[\w-]+\.js$/.test(main.source.value)) throw Error("Unsupported IDE directory-filter imports.");
   // Existing imports remain intact; only the row binding is renamed. Projects
   // are obtained from the same per-window native catalog as the IDE header.
-  const changes = [[main.start, main.end, source.slice(main.start, main.end).replace("SF as De", "SF as __cucDirectoryNativeRow")]];
+  const rowExport = modern ? "NR" : "SF", rowLocal = modern ? "we" : "De";
+  const changes = [[main.start, main.end, source.slice(main.start, main.end).replace(`${rowExport} as ${rowLocal}`, `${rowExport} as __cucDirectoryNativeRow`)]];
   for (const name of ["Pt", "Zt", "pt", "Wt", "_t", "zt"]) {
-    const node = functions.get(name);
+    const node = functions.get(names[name] ?? name);
     let body = source.slice(node.start, node.end);
-    if (!["Wt", "_t"].includes(name)) body = body.replace(`function ${name}(`, `function __cucDirectoryOriginal${name}(`);
+    if (!["Wt", "_t"].includes(name)) body = body.replace(`function ${names[name] ?? name}(`, `function __cucDirectoryOriginal${name}(`);
     if (name === "_t") body = body.replace("{return", "{if(e.__cucPinned)return!0;return");
     if (name === "pt") body = body.replace("conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,", "conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,__cucDirectorySummary:e.conversation,");
     if (name === "Wt") body = body.replace("conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,", "conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,__cucDirectorySummary:n.conversation,");
@@ -128,8 +139,8 @@ function transformHeader(source) {
   }
   let result = source;
   for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
-  result += `
-/* codex-ui-customizer:directory-filter:ide-header:v9 */
+  let injected = `
+/* codex-ui-customizer:directory-filter:ide-header:v10 */
 import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
 var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins;
 function __cucDirectoryUsePins(){
@@ -157,10 +168,10 @@ function __cucDirectoryUsePins(){
 function __cucDirectoryGet(){
  if(!__cucDirectoryRuntime){
   __cucDirectoryInitPins();
-  __cucDirectoryPersistedPins=(${createPersistentPinState.toString()})();
+  __cucDirectoryPersistedPins=(__CUC_PERSIST_FACTORY__)();
   let storage;try{storage=window.localStorage}catch{}
-  __cucDirectoryPins=(${createConversationPins.toString()})(c(),y().jsx,__cucDirectoryUsePins,document.documentElement.lang.startsWith("ja"));
-  __cucDirectoryRuntime=(${createHeaderDirectoryFilter.toString()})(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
+  __cucDirectoryPins=(__CUC_PINS_FACTORY__)(c(),y().jsx,__cucDirectoryUsePins,document.documentElement.lang.startsWith("ja"));
+  __cucDirectoryRuntime=(__CUC_SCOPE_FACTORY__)(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
  }
  return __cucDirectoryRuntime;
 }
@@ -192,6 +203,21 @@ function De({__cucDirectorySummary:row,...props}){
  return y().jsxs("div",{"data-cuc-pin-row":row?.conversationId,style:{display:"flex",alignItems:"center",minWidth:0,width:"100%"},children:[y().jsx("div",{style:{flex:1,minWidth:0,overflow:"hidden"},children:y().jsx(__cucDirectoryNativeRow,{...props,titleSuffix:suffix})}),y().jsx(__cucDirectoryPins.Button,{row})]});
 }
 `;
+  if (modern) {
+    // Rename only the adapter template. Serialized factories have independent
+    // lexical scopes and must never be rewritten with minified native names.
+    const bindings = { Pt: "Mt", pt: "dt", zt: "Rt", De: "we", c: "r", y: "d", w: "x", Fe: "q", g: "k", C: "S", d: "p", n: "s", F: "N", qe: "be",
+      _yn: "JEn", ben: "ncn", LCt: "FJ", ICt: "tcn", gen: "Qsn", FTn: "fPn", nbn: "MDn", obn: "IDn", Pwn: "cNn" };
+    const edits = [];
+    for (const token of acorn.tokenizer(injected, { ecmaVersion: "latest", sourceType: "module" })) {
+      if (token.type.label === "name" && bindings[token.value]) edits.push([token.start, token.end, bindings[token.value]]);
+    }
+    for (const [start, end, replacement] of edits.reverse()) injected = injected.slice(0, start) + replacement + injected.slice(end);
+  }
+  injected = injected.replace("__CUC_PERSIST_FACTORY__", createPersistentPinState.toString())
+    .replace("__CUC_PINS_FACTORY__", createConversationPins.toString())
+    .replace("__CUC_SCOPE_FACTORY__", createHeaderDirectoryFilter.toString());
+  result += injected;
   acorn.parse(result, { ecmaVersion: "latest", sourceType: "module" });
   return result;
 }
