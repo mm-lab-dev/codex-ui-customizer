@@ -18,7 +18,7 @@ const CODEX_EXTENSION_ID = "openai.chatgpt";
 const START_MARKER = "/* codex-ui-customizer:start */";
 const END_MARKER = "/* codex-ui-customizer:end */";
 const BACKUP_SUFFIX = ".codex-ui-customizer.bak";
-const OUTPUT_NAME = "Codex UI Customizer";
+const OUTPUT_NAME = "Codex Customizer";
 
 let output;
 let customizations;

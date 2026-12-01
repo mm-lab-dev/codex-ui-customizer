@@ -1,0 +1,62 @@
+
+;/* codex-ui-customizer:plain-text-paste:start:v2 */
+(function installPlainTextPaste(document, clock = Date.now) {
+  let pending;
+  const editorFor = target => target?.closest?.('[data-composer-input] .ProseMirror[contenteditable="true"]');
+  const insert = text => {
+    try { return !text || document.execCommand("insertText", false, text.replace(/\r\n?/g, "\n")); }
+    catch { return false; }
+  };
+  const fallback = armed => {
+    if (pending !== armed || document.activeElement !== armed.editor || clock() - armed.time > 1500) return;
+    // Electron can supply a native paste when clipboard.readText is unavailable.
+    // The capture handler below strips everything except text/plain.
+    let pasted = false;
+    try { pasted = document.execCommand("paste"); } catch { /* Report without clipboard contents below. */ }
+    if (!pasted) {
+      pending = undefined;
+      document.defaultView?.console?.warn("Codex UI Customizer: unable to read clipboard text for Ctrl+Shift+V.");
+    }
+  };
+  document.addEventListener("keydown", event => {
+    pending = undefined;
+    if (event.defaultPrevented || event.isComposing || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey ||
+        event.key.toLowerCase() !== "v") return;
+    const editor = editorFor(event.target);
+    if (!editor || typeof document.execCommand !== "function") return;
+    // VS Code forwards native paste keys to its host, where Ctrl+Shift+V has no
+    // general WebView paste implementation. Handle this shortcut before that.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    const armed = pending = { editor, time: clock() };
+    const clipboard = document.defaultView?.navigator?.clipboard;
+    if (!clipboard?.readText) { fallback(armed); return; }
+    let reading;
+    try { reading = clipboard.readText(); } catch { fallback(armed); return; }
+    Promise.resolve(reading).then(text => {
+      if (pending !== armed || document.activeElement !== editor || clock() - armed.time > 1500) return;
+      pending = undefined;
+      if (!insert(text)) document.defaultView?.console?.warn("Codex UI Customizer: unable to insert clipboard text.");
+    }, () => fallback(armed));
+  }, true);
+  document.addEventListener("focusout", () => { pending = undefined; }, true);
+  document.addEventListener("paste", event => {
+    const armed = pending;
+    pending = undefined;
+    const editor = editorFor(event.target);
+    if (!armed || armed.editor !== editor || clock() - armed.time > 1500 || event.defaultPrevented) return;
+    if (!editor || !event.clipboardData || typeof document.execCommand !== "function") return;
+    // An image-only clipboard is a no-op for this shortcut, never an upload.
+    const text = event.clipboardData.getData("text/plain");
+    if (text) {
+      // Chromium's native text editing preserves the selection and undo stack.
+      // ProseMirror observes this DOM edit and updates its document normally.
+      // Unlike innerHTML/textContent assignment, this also retains caret state.
+      if (!insert(text)) return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+})(document);
+/* codex-ui-customizer:plain-text-paste:end */

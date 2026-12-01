@@ -31,7 +31,7 @@ function installFileLinks(vscode, context, { log, getOutput, managerOptions = {}
     log(`File-link open/reveal failed: ${detail}`);
     if (lastRuntimeError !== detail) {
       lastRuntimeError = detail;
-      void vscode.window.showErrorMessage("Codex UI Customizer: could not open or reveal the linked file. See the Codex UI Customizer Output channel.");
+      void vscode.window.showErrorMessage("Codex Customizer: could not open or reveal the linked file. See the Codex Customizer Output channel.");
     }
   }));
   return {

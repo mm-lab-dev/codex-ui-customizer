@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const vm = require("node:vm");
+const { createHash } = require("node:crypto");
 const { installPlainTextPaste, PlainTextPasteManager } = require("../plain-text-paste");
 const { fixture } = require("./helpers/file-links");
 const { loadExtension } = require("./helpers/extension-host");
@@ -135,6 +136,46 @@ test("module patch executes, applies once and restores the exact original", asyn
   assert.equal((await f.manager.reconcile(false)).changed, false);
   await f.manager.reconcile(true);
   assert.equal(await fs.readFile(f.module, "utf8"), patched);
+});
+
+
+async function setupPreviousPaste(t) {
+  const f = await setup(t);
+  const patch = await fs.readFile(path.join(__dirname, "fixtures", "plain-text-paste-v2-0.6.2.txt"), "utf8");
+  const target = await f.manager.target();
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file,
+    hash: createHash("sha256").update(f.original).digest("hex"), source: f.original }));
+  await fs.writeFile(f.module, f.original + patch);
+  return { ...f, patch, target };
+}
+
+test("0.6.2 plain-paste installation survives upgrade, reapplies identically and restores its original", async t => {
+  const f = await setupPreviousPaste(t);
+  const backup = await fs.readFile(f.target.recordFile, "utf8");
+  assert.equal((await f.manager.inspect(true)).state, "applied");
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  assert.equal(await fs.readFile(f.module, "utf8"), f.original + f.patch);
+  assert.equal((await f.manager.reconcile(false)).changed, true);
+  assert.equal(await fs.readFile(f.module, "utf8"), f.original);
+  assert.equal((await f.manager.reconcile(true)).changed, true);
+  assert.equal(await fs.readFile(f.module, "utf8"), f.original + f.patch);
+  assert.equal(await fs.readFile(f.target.recordFile, "utf8"), backup);
+});
+
+test("modified legacy plain-paste patches are rejected without changing the module or backup", async t => {
+  const f = await setupPreviousPaste(t);
+  const backup = await fs.readFile(f.target.recordFile, "utf8");
+  for (const patch of [f.patch + "// another customization\n",
+    f.patch.replace("Codex UI Customizer:", "Unknown Customizer:")]) {
+    const changed = f.original + patch;
+    await fs.writeFile(f.module, changed);
+    for (const enabled of [true, false]) {
+      await assert.rejects(f.manager.reconcile(enabled), /Unrecognized plain-text paste patch/);
+      assert.equal(await fs.readFile(f.module, "utf8"), changed);
+      assert.equal(await fs.readFile(f.target.recordFile, "utf8"), backup);
+    }
+  }
 });
 
 test("changed modules and corrupt backups are never overwritten", async t => {

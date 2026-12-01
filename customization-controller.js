@@ -47,7 +47,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const running = action === "apply" ? ui.applying : action === "remove" ? ui.removing : ui.checking;
     return vscode.window.withProgress({
       location: explicit ? vscode.ProgressLocation.Notification : vscode.ProgressLocation.Window,
-      title: "Codex UI Customizer", cancellable: false,
+      title: "Codex Customizer", cancellable: false,
     }, async progress => {
       let phase = "running", since = Date.now();
       const report = () => {
@@ -105,7 +105,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const actions = [];
     if (result.reloadPending) actions.push(ui.reload);
     if (problem) actions.push(ui.output);
-    const message = `Codex UI Customizer: ${detail}${result.reloadPending ? ` ${ui.save}` : ""}`;
+    const message = `Codex Customizer: ${detail}${result.reloadPending ? ` ${ui.save}` : ""}`;
     const response = problem ? vscode.window.showWarningMessage(message, ...actions) :
       vscode.window.showInformationMessage(message, ...actions);
     // Never keep the operation queue waiting for a user's notification response.
@@ -189,8 +189,8 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     catch (error) { log(`File-link lock discovery failed: ${error.message}`); }
     const candidates = [];
     for (const directory of directories) if ((await inspectOperationLock(directory)).state === "legacy") candidates.push(directory);
-    if (!candidates.length) { void vscode.window.showInformationMessage(`Codex UI Customizer: ${ui.noLegacy}`); return; }
-    const choice = await vscode.window.showWarningMessage(`Codex UI Customizer: ${ui.recoverConfirm}\n${candidates.join("\n")}`, { modal: true }, ui.recover);
+    if (!candidates.length) { void vscode.window.showInformationMessage(`Codex Customizer: ${ui.noLegacy}`); return; }
+    const choice = await vscode.window.showWarningMessage(`Codex Customizer: ${ui.recoverConfirm}\n${candidates.join("\n")}`, { modal: true }, ui.recover);
     if (choice !== ui.recover || disposed) return;
     const recovered = await withProgress("inspect", true, async onPhase => {
       let count = 0;
@@ -201,7 +201,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
       return count;
     });
     log(`Legacy lock recovery: ${recovered} lock(s) recovered after local-storage confirmation.`);
-    void vscode.window.showInformationMessage(`Codex UI Customizer: ${ui.recovered}`);
+    void vscode.window.showInformationMessage(`Codex Customizer: ${ui.recovered}`);
     return recovered;
   }
   function schedule() {
@@ -210,7 +210,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     timer = setTimeout(() => {
       void autoCheck().catch(error => {
         log(`Automatic customization check failed: ${error.stack ?? error}`);
-        if (!disposed) void vscode.window.showErrorMessage(`Codex UI Customizer: ${String(error)}`);
+        if (!disposed) void vscode.window.showErrorMessage(`Codex Customizer: ${String(error)}`);
       });
     }, delay);
     timer.unref?.();
@@ -218,7 +218,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
   const register = (name, operation) => vscode.commands.registerCommand(name, async () => {
     try { return await operation(); } catch (error) {
       log(`Customization command ${name} failed: ${error.stack ?? error}`);
-      void vscode.window.showErrorMessage(`Codex UI Customizer: ${String(error)}`);
+      void vscode.window.showErrorMessage(`Codex Customizer: ${String(error)}`);
     }
   });
   function dispose() {

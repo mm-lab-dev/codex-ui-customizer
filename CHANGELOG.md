@@ -1,5 +1,12 @@
 # Change Log
 
+## 0.6.3
+
+- Preserve the existing plain-text paste patch bytes during the rename so upgrades recognize and restore previously installed patches.
+- Rename the extension to Codex Customizer (Unofficial) and align command, settings, notification, and Output channel labels.
+- Clarify that this extension customizes OpenAI's official Codex extension for VS Code; retain the existing extension ID and setting keys.
+- Update repository, homepage, and issue links to mm-lab-dev/codex-customizer.
+
 ## 0.6.2
 
 - Refresh saved pins when returning to a Codex window and periodically while its view is visible.

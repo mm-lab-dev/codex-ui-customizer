@@ -1,4 +1,9 @@
-# Release 0.6.2
+# Release 0.6.3
+
+Version **0.6.3** renames the display name to **Codex Customizer (Unofficial)**,
+clarifies the official VS Code extension being customized, and updates GitHub
+links to `mm-lab-dev/codex-customizer`. Extension ID
+`mm-lab.codex-ui-customizer`, command IDs, and setting keys are unchanged.
 
 Version **0.6.2** refreshes saved pins when a Codex window regains focus or its
 view becomes visible, and every three seconds while visible. The managed header
@@ -30,7 +35,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-ui-customizer-0.6.2.vsix
+npm run package -- --out dist/codex-customizer-0.6.3.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
@@ -48,6 +53,17 @@ With the local cache/temp variables above set:
 npm install --prefix .tmp/directory-browser --no-audit --no-fund react@18.3.1 react-dom@18.3.1
 node scripts/render-readme-images.cjs
 ```
+
+## Local preparation results (2026-12-01)
+
+- Windows / Node.js 22.23.4: clean dependency install succeeded.
+- `npm test`: 141 passed, 0 failed, 0 skipped.
+- `npm audit`: 0 vulnerabilities.
+- VSIX: `dist/codex-customizer-0.6.3.vsix` (73 entries).
+- Verified packaged display name, version, preserved extension identity, new GitHub links, README image URLs/assets, and exclusion of tests, scripts, caches, and build outputs.
+- SHA256: `AB75136E30C89F93806DDB3B6190697DE2D28BC1DE2B355F27576F54EB8DD57A`.
+- FIX-063-01: reproduced the legacy upgrade failure before the fix; verified legacy patch recognition, idempotent Apply, exact restore/reapply, and refusal of modified patches. Existing Codex 26.1120.50957 patch and backup were also recognized in a read-only check. The serialized v2 function intentionally retains its legacy console label.
+- Pending before publication: installed-VSIX UI checks and Windows/Linux/macOS CI matrix. No install, publish, push, or tag was performed during preparation.
 
 ## Before publishing
 

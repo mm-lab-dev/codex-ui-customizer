@@ -1,6 +1,6 @@
-# Codex UI Customizer (Unofficial)
+# Codex Customizer (Unofficial)
 
-Keep Codex conversations organized and make everyday editing more comfortable in VS Code.
+Customize OpenAI's official Codex extension for VS Code. Keep conversations organized and make everyday editing more comfortable.
 
 **Unofficial:** this extension modifies internal files of `openai.chatgpt`. Codex updates can require compatibility fixes. It is not affiliated with or supported by OpenAI.
 
@@ -27,7 +27,7 @@ Filtering works on history loaded by Codex; it does not fetch additional older c
 ## Get started
 
 1. Install this extension alongside Codex. For Remote-SSH, install both on the **same extension host**.
-2. Run **Codex UI Customizer: Apply** from the Command Palette.
+2. Run **Codex Customizer: Apply** from the Command Palette.
 3. Wait for completion, save your work, and use **Reload Window**.
 
 Apply/Remove show progress, including time spent waiting for another operation. Automatic checks use the status bar; completion notifications offer Reload Window when needed.
@@ -68,9 +68,9 @@ After changing installation-related settings, run **Apply** and reload when prom
 
 After a crash or forced shutdown with **0.5.0/0.6.0**, an old lock can remain and cause `Another customization operation is still holding ... operation.lock`. **Updating alone does not remove old locks.**
 
-1. Install **0.6.1 or newer** and reload VS Code. Run **Codex UI Customizer: Show Target and Status**; check `Operation lock` and `File-link operation lock` for `legacy`. Status remains available while an operation is waiting.
+1. Install **0.6.1 or newer** and reload VS Code. Run **Codex Customizer: Show Target and Status**; check `Operation lock` and `File-link operation lock` for `legacy`. Status remains available while an operation is waiting.
 2. Save your work and close all other VS Code windows using the same installation/extension host. Confirm the storage belongs exclusively to this machine. **Do not recover locks on shared or synced storage**, which is unsupported.
-3. Run **Codex UI Customizer: Recover Legacy Locks** and confirm the dialog. Recovery proceeds only if the recorded owner process has exited; settings and backups are retained. No manual file deletion is needed.
+3. Run **Codex Customizer: Recover Legacy Locks** and confirm the dialog. Recovery proceeds only if the recorded owner process has exited; settings and backups are retained. No manual file deletion is needed.
 4. Run **Apply** or **Remove** again, then reload when prompted.
 
 If recovery reports that the owner is still running, exit all VS Code windows, reopen one, and retry. If ownership is unreadable or recovery is refused, keep the lock and report the status/error output.
@@ -79,7 +79,7 @@ For **new-format locks**, recovery is normally automatic on the next acquisition
 
 Conversation controls support the reviewed Codex **26.1111.21308** and **26.1120.50957** IDE layouts. Other builds may be unsupported. Remote-SSH uses that host's files and pin state; interactive Remote-SSH validation is still limited. No telemetry, external services, authentication-token access, or conversation-message inspection is added.
 
-Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues). Exclude conversation contents and credentials.
+Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-customizer/issues). Exclude conversation contents and credentials.
 
 ## Build
 

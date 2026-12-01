@@ -7,6 +7,8 @@ const path = require("node:path");
 const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
 
+// Keep this serialized function byte-compatible with the released v2 patch.
+// Its legacy console label is intentional; changing it breaks installed-patch recognition.
 // Runs inside the existing WebView module; never reads the clipboard in the
 // extension host (which could be a different machine in Remote-SSH).
 function installPlainTextPaste(document, clock = Date.now) {
