@@ -1,5 +1,328 @@
 # Customization validation
 
+## Release preparation — 0.5.0 — 2026-12-01 (Asia/Tokyo)
+
+Unpublished 0.5.x/0.6.x work is consolidated into release 0.5.0. Internal patch
+revisions and recovery fixtures remain unchanged. Earlier headings below record
+development iterations, not published releases.
+
+- Unit tests: **113 passed**, no failures or skips.
+- Dependency audit: **0 vulnerabilities**, including development dependencies.
+  The scoped vsce minimatch override leaves the packaged file list unchanged.
+- Both README illustrations were rendered and visually checked with sample data.
+- Built `dist/codex-ui-customizer-0.5.0.vsix`; checked package/manifest versions,
+  both image assets, rewritten README image URLs, and exclusion of repository
+  tests, scripts, caches, and release outputs. SHA-256 is in `dist/SHA256SUMS`.
+- No Marketplace publication, push, tag, or installed-extension modification.
+  Manual VSIX and Remote-SSH checks remain the prepublication checklist.
+
+## Unified pin appearance — 0.6.7 — 2026-12-01 (Asia/Tokyo)
+
+Header pins now use exactly the list control's background, color and SVG styling:
+transparent background and accent-colored fill when pinned. The header retains
+its separate always-visible behavior and stays clickable after unpinning. The
+scope toggle keeps its #173e76 selected background.
+
+Existing unit assertions compare header/list styles and SVGs; the browser harness
+compares computed header/list colors, transparent background and filled paths
+while also checking synchronized saved state and the unpin/refetch regressions.
+
+`node --test test/*.test.js`: **113 passed**, no failures or skips. The IDE
+browser harness passed with the shared appearance and header visibility checks.
+
+## Header pin after unpin — 0.6.6 — 2026-12-01 (Asia/Tokyo)
+
+Header controls no longer carry the row-only `data-cuc-pin-control` marker, so
+unpinning cannot subject them to row-hover hiding. The header focus-visible rule
+still provides a keyboard focus indicator. List controls retain existing CSS
+visibility behavior.
+
+The active route retains its last confirmed execution host while resolution is
+temporarily unavailable. The keyed saved-conversation component retains the
+last confirmed metadata while its query refetches. Changing the route or host
+remounts the component, discarding that cache and preventing a stale target.
+Canonical saved IDs returned by the native route lookup are preserved.
+
+`node --test test/*.test.js`: **113 passed**, no failures or skips. The browser
+harness verifies header pin/unpin and re-pin with metadata absent, remote unpin
+with host resolution absent, computed visibility/pointer events, canonical route
+aliases, and no stale control on unloaded/non-chat routes. Existing trusted
+pointer/keyboard and full-document persistence checks pass. Upgrade/idempotence/
+exact restoration from the 0.6.4/0.6.5 header revision is covered. Browser host
+services and low-level rows are modeled; the installed extension is unchanged.
+
+## Directory filter default — 0.6.5 — 2026-12-01 (Asia/Tokyo)
+
+`directoryFilter.enabled` defaults to true in the manifest and the controller's
+fallback. The integration suite now checks Apply with the setting absent; the
+existing explicit-disable and Remove/suspension checks remain. Legacy fixtures
+without the IDE header explicitly disable the feature. Rendering code and pin
+storage are unchanged.
+
+`node --test test/*.test.js`: **112 passed**, no failures or skips.
+
+## Dark scope selection and active-chat pin — 0.6.4 — 2026-12-01 (Asia/Tokyo)
+
+Selected all/cwd buttons now use #173e76 with white text. A saved local
+conversation's header shows its pin control in the trailing slot, while scope
+controls remain inside history. Unlike row controls, the header pin is always
+visible even when unpinned; selected header pins use the same dark background.
+
+The header adapter uses the native local-conversation route match, explicit
+hostId query parameter or native host resolver, and live saved-conversation
+metadata. No button is retained for unloaded conversations or non-chat routes.
+The same pin component, shared busy map and verified persistent save adapter
+serve both header and list controls.
+
+`node --test test/*.test.js`: **111 passed**, no failures or skips. The actual
+IDE-header browser harness verifies #173e76 computed styles, a visible unpinned
+header action, header-to-history and history-to-header synchronization, saved
+host identity on route changes, and absence of stale header targets. The trusted
+mouse/focus and full-document restart checks also pass. Version 0.6.3 header
+upgrade/idempotence/original restoration is tested; pin storage keys and contents
+are unchanged by this UI upgrade. Native host services and low-level rows remain
+modeled in browser checks; the installed extension is not modified by them.
+
+## Durable IDE pin storage — 0.6.3 — 2026-12-01 (Asia/Tokyo)
+
+The inspected `out/extension.js` constructs IDE host services with
+`applicationState` but without `pinnedThreads`. In the shared renderer, the native
+pin query returns an empty list when that service is absent; its native save
+helper also silently does nothing. The higher-level action can therefore return
+success after updating only its optimistic query cache. This explains the user's
+pins disappearing when reopening VS Code. Earlier claims that the dedicated
+native pin action established persistence in this IDE were incorrect.
+
+The adapter now checks service availability. A dedicated service is used only
+when present, with a subsequent list read confirming the result. Otherwise the
+adapter uses the IDE's supported persistent applicationState path and native
+queued global-state updater (`Fmt`). Each update reads current persisted data,
+checks write success and reads back the expected pin identity. The owned key
+`codex-ui-customizer.pins.v1` contains a versioned list of host/conversation IDs.
+IDs from different execution hosts remain separate. Invalid records are not
+overwritten, and load/save failures are surfaced. Remove restores the UI without
+deleting these records.
+
+The host's `O2.write` awaits `q2.update`, whose ordinary-key path awaits
+`this.storage.update`. Activation constructs `q2` with `context.globalState`.
+Thus this path reaches VS Code's persistent extension state rather than merely
+the renderer's query cache.
+
+Regression evidence:
+
+- The actual IDE-header browser harness now models an absent dedicated pin
+  service. It asserts that pinning writes through applicationState and never
+  calls the ineffective native action, including failed-save/retry checks.
+- The trusted-input browser check destroys the entire document/runtime and
+  reloads it with an empty native pin cache. It confirms the pin is restored
+  through the modeled persistent host service. Browser storage models only the
+  host service in the harness; production fallback pins are not in localStorage.
+- The reviewed IDE application's actual applicationState service class is tested
+  against repository-local disk state. A new service and helper instance read
+  the saved pin back; write failure reports failure and preserves the saved pin.
+- Schema/host separation, corrupt state protection and exact 0.6.2 header
+  upgrade/restoration are covered by automated tests.
+
+The installed Codex files and real application state are not changed by these
+checks. A real VS Code restart is still an interactive confirmation after installing
+the update. Pins already lost when an older window closed cannot be recovered
+from that discarded cache.
+
+`node --test test/*.test.js`: **109 passed**, no failures or skips. The header
+harness passed at requested widths of 800px and 380px; the trusted-input/full
+document restart check also passed. The installed header was inspected read-only
+and is recognized as an upgradeable previous revision.
+
+## Scope placement and ghost-pin correction — 0.6.2 — 2026-12-01 (Asia/Tokyo)
+
+The labels are all / cwd. The native route predicate determines scope placement:
+home uses the header trailing slot, while an open conversation shows the control
+only inside the history popover. Scope persistence is unchanged.
+
+Pin visibility now uses managed stylesheet selectors for actual row `:hover`,
+keyboard `:focus-visible`, pinned, busy and error states. The header no longer
+stores hovered/focused flags in React. This avoids stale state after native row
+reordering or mouse-origin focus. Styles are appended to the existing managed
+Codex CSS assets; no style tags or CSP changes are introduced.
+
+- `node --test test/*.test.js`: **105 passed**, no failures or skips. Includes
+  managed-CSS integration, prior header upgrades and exact restoration.
+- The IDE-header browser harness verifies home/conversation/history transitions,
+  a single correctly placed scope control, lowercase labels, search, layout,
+  saved scope, pin ordering and save/retry behavior.
+- `scripts/verify-pin-pointer-browser.cjs` uses trusted Chromium DevTools Protocol
+  mouse/keyboard input against that header harness. It unpins a top row while
+  keeping the pointer stationary as the row moves, checks no ghost control,
+  restores mouse-origin focus and verifies the outline remains hidden, verifies
+  Tab focus and actual hover/leave visibility, and confirms pins stay filled.
+  The check uses only repository-local HTML, profiles, screenshots and logs.
+
+```powershell
+node scripts/verify-ide-directory-filter-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+node scripts/verify-pin-pointer-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+```
+
+The pointer regression depends on the generated header harness HTML from the
+first command. Native host services and low-level rows remain modeled; this
+does not apply changes to the installed Codex extension.
+
+## Selected scope and hover pins — 0.6.1 — 2026-12-01 (Asia/Tokyo)
+
+The toggle is All / cwd. `aria-pressed` and `data-selected` track the active
+choice; theme button background/foreground, a focus-color inset border and font
+weight distinguish it visibly. The cwd tooltip retains the current workspace
+path explanation.
+
+Pins use code-native outline/filled SVGs. A row's mouse and focus state reveal
+unpinned controls; keyboard focus remains reachable while hidden. Mouse leave
+and focus departure hide them again. Pinned, busy or error controls stay visible.
+Hidden controls retain their 26px slot with opacity zero and no pointer events,
+so row titles do not shift and invisible controls do not intercept clicks.
+
+The actual IDE-header browser harness verifies selected contrast before and after
+scope changes, hidden idle pins, outline-on-hover, hiding on mouse leave,
+keyboard focus/blur, and always-visible filled pinned controls. Existing search,
+layout, ordering, duplicate-click and error/retry checks still pass. An additional
+upgrade test loads the exact 0.6.0 patch and verifies update, idempotence and
+original restoration. Live host services and the complete native row CSS are
+still outside the modeled browser harness.
+
+`node --test test/*.test.js`: **104 passed**, no failures or skips. The actual
+IDE rendering harness passed at requested viewport widths of 800px and 380px.
+
+## Pins, scope toggle and history row layout — 0.6.0 — 2026-12-01 (Asia/Tokyo)
+
+The header now offers All / ここ (All / Here) as two buttons. Here explains the
+current workspace paths in its tooltip. Folder labels use the native row's
+inline title suffix with a 120px ellipsis limit; the native secondary line is
+left unchanged. This addresses the overlapping rows seen in the user's All
+history screenshot.
+
+Saved conversations gain a separate sibling pin button, avoiding nested buttons
+and preserving native row navigation. The adapter initializes and reads Codex's
+native `OE` pin query and invokes its native `nH` save action, which delegates
+to `pinnedThreads.set`. It retains native persistence/optimistic rollback rather
+than introducing another pin store. Host membership is matched explicitly where
+the query supplies it, with the native host resolver used otherwise. Unknown
+remote host assignments disable writes. Busy state is shared by host/conversation
+key, suppressing duplicate writes; failures appear inline and permit retry.
+
+Pins are partitioned ahead of other loaded rows before scope filtering. The
+native preview priority predicate includes pins, so active/unread prioritization
+cannot move them below other chats. Native history search/order and actions are
+retained; no additional historical conversations are fetched. Removing the
+customization restores the UI while retaining native saved pins.
+
+Validation includes unit checks for host identity, ordering/scope, duplicate
+clicks, failed writes, toggle behavior and bounded labels; 0.5.1 upgrade and
+interrupted-backup recovery checks; and the actual IDE-header rendering browser
+harness with modeled native pin state/actions. The harness checks pin/unpin,
+pin-before-unread ordering, no popup closure, native-action persistence, scope
+switching, search, error/retry, long titles/folders, single-line row geometry and
+absence of horizontal overflow. Host services and low-level row CSS are modeled;
+live Codex save/restart persistence and its complete CSS remain interactive checks.
+
+`node --test test/*.test.js`: **102 passed**, no failures or skips. The browser
+harness passed at 800px and 380px requested viewport widths. A copy of the
+installed 0.5.1 header and its backup under `.tmp/pins-0.6.0-installed-copy/`
+passed upgrade, repeated Apply (unchanged), status and exact original restoration.
+The installed header remained unchanged.
+
+```powershell
+node --test test/*.test.js
+node scripts/verify-ide-directory-filter-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+node scripts/verify-ide-directory-filter-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe' '380,650'
+```
+
+## IDE directory filter correction — 0.5.1 — 2026-12-01 (Asia/Tokyo)
+
+0.5.0 patched the desktop sidebar rather than the IDE header shown by the user.
+Its applied status meant the asset had been patched; it did not establish that
+the requested control appeared in the IDE. That implementation is now used only
+to verify and restore existing 0.5.0 installations.
+
+0.5.1 patches the reviewed `header-*.js` module. The selector is passed through
+the real header's trailing slot, before its icon group. The native merged-list
+hook is filtered before the three-row preview and the searchable history popover
+consume it. Native count/search/row callbacks are retained. Folder labels receive
+the same saved metadata used for filtering, including unloaded historical chats.
+
+Verification:
+
+- `node --test test/*.test.js`: **96 passed**, no failures or skips.
+- The browser harness `scripts/verify-ide-directory-filter-browser.cjs` executes
+  the actual reviewed header, preview, merge, history/search and memoized item
+  rendering functions from the installed version. Imported host services, icons,
+  low-level rows and CSS are modeled. It verifies a visible IDE selector,
+  default directory scope, three-row preview, filtered View all count, real
+  history open event, live scope changes, native search, folder/unknown labels,
+  empty state, multi-root workspace changes and saved selection, without React
+  errors. HTML/log/screenshot are under `.tmp/ide-directory-filter-browser/`.
+- A copy of the installed full 0.5.0-patched main module, header and backup was
+  migrated under `.tmp/directory-header-upgrade-copy/`. The old patch matched
+  its frozen adapter exactly, Apply restored the main module and patched the IDE
+  header, repeat Apply changed nothing, and Remove restored the exact header.
+  The installed files were read only and remained unchanged.
+- Migration tests reject unknown upstream/legacy edits before changing the
+  header. Existing regression checks cover plain-text paste, CSS, file links,
+  shared suspension and combined Apply/Remove/status handling.
+
+The full live Codex WebView, real restart persistence and Remote-SSH still need
+interactive confirmation. The filter covers data loaded by the IDE history
+query; it does not fetch older history beyond that query or change desktop
+sidebars. Wait for Apply completion before using its Reload Window button.
+
+```powershell
+node scripts/verify-ide-directory-filter-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+```
+
+## Directory filter preview — 0.5.0 — 2026-12-01 (Asia/Tokyo)
+
+Adds `directoryFilter.enabled` (opt-in) and a This directory / All selector.
+The default selection is This directory; selection persists in WebView storage
+per set of workspace paths. A missing workspace falls back to All. All retains
+the native rows and adds folder labels and full-path/host tooltips. The native
+common thread-list input is filtered before its pagination and keyboard
+navigation; inspected call sites include recent/project and pinned thread lists.
+
+Evidence:
+
+- `npm test`: **93 tests passed**, no failures or skips (82 existing + 11 new).
+- New tests cover directory boundaries, Windows/UNC case normalization, POSIX
+  case sensitivity, host isolation, multi-root/empty workspaces, unknown metadata,
+  safe text labels, persistence, blocked storage, upstream changes, idempotent
+  installation, exact restoration, corrupt backups, combined commands and Remove
+  suspension alongside plain-text paste.
+- The installed Codex `26.1111.21308` was inspected read-only. Its four reviewed
+  functions matched the adapter's SHA-256 fingerprints; the transformed full
+  module passed JavaScript parsing. On a copy under the repository's `.tmp/`,
+  Apply/repeated Apply/Remove passed and restoration matched the exact original.
+  The installed source remained unchanged.
+- `scripts/verify-directory-filter-browser.cjs` passed in headless Chrome using
+  real React 18.3.1 subscriptions/reconciliation. The harness covers default
+  filtering, live switching across recent/pinned lists, safe folder/host labels,
+  persistence across runtime recreation, native key-set authority, workspace
+  changes, multi-root and empty-workspace behavior, with no React errors.
+
+The browser harness models native host metadata and the list renderer. It does
+not load the full Codex application. Live VS Code/Codex layout, WebView storage
+across a real window restart, actual older-history pagination/search, and
+Remote-SSH interaction remain unverified. Pagination uses metadata exposed by
+the native list; separate worktrees are not mapped to parent repositories.
+Mixed pinned non-thread items and separate search dialogs retain native behavior.
+
+Reproduce the optional browser check with dependency caches and browser files
+kept inside the repository:
+
+```powershell
+npm install --prefix .tmp/directory-browser --cache .cache/npm --no-audit --no-fund react@18.3.1 react-dom@18.3.1
+node scripts/verify-directory-filter-browser.cjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+```
+
+The script writes its HTML, result, browser log and profile under
+`.tmp/directory-filter-browser/`. Neither the check nor packaging installs or
+applies the change to the live Codex extension.
+
 ## Plain-text paste — 0.4.0 — 2026-11-20 (Asia/Tokyo)
 
 Ctrl+Shift+V inserts plain text in the Codex composer.

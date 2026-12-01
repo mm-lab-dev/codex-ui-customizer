@@ -1,8 +1,8 @@
 {
   "name": "codex-ui-customizer",
   "displayName": "Codex UI Customizer (Unofficial)",
-  "description": "Customize Codex message styling and safely manage standard file-link opening, including Remote-SSH sessions.",
-  "version": "0.4.0",
+  "description": "Filter Codex chats by folder, pin conversations, style your messages, paste plain text, and open files in VS Code.",
+  "version": "0.5.0",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -30,6 +30,7 @@
         "codexUiCustomizer.autoApply",
         "codexUiCustomizer.fileLinks.enabled",
         "codexUiCustomizer.plainTextPaste.enabled",
+        "codexUiCustomizer.directoryFilter.enabled",
         "codexUiCustomizer.fileLinks.excludedExtensions",
         "codexUiCustomizer.userMessage.background",
         "codexUiCustomizer.userMessage.borderColor",
@@ -64,6 +65,12 @@
     "configuration": {
       "title": "Codex UI Customizer",
       "properties": {
+        "codexUiCustomizer.directoryFilter.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Add all / cwd with a dark #173e76 selected background, inline folder labels, and saved pin controls. The home header shows scope controls; an open saved conversation shows its pin toggle instead, with scope controls inside history. List pins appear on hover or keyboard focus and stay visible when pinned. Run Apply and wait for completion before reloading. Supports Codex 26.1111.21308."
+        },
         "codexUiCustomizer.plainTextPaste.enabled": {
           "type": "boolean",
           "default": true,
@@ -87,7 +94,7 @@
         "codexUiCustomizer.autoApply": {
           "type": "boolean",
           "default": true,
-          "description": "Apply CSS, selected file-link handling and plain-text paste on startup and configuration/extension changes. Remove suspends automatic application until Apply is run, without changing settings."
+          "description": "Apply CSS, selected file-link handling, plain-text paste and directory filtering on startup and configuration/extension changes. Remove suspends automatic application until Apply is run, without changing settings."
         },
         "codexUiCustomizer.userMessage.background": {
           "type": "string",
@@ -147,5 +154,10 @@
   },
   "dependencies": {
     "acorn": "8.15.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.1"
+    }
   }
 }

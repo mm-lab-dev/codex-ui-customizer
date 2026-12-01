@@ -1,59 +1,46 @@
-# Publishing Checklist
+# Release 0.5.0
 
-## 1. Choose a Marketplace Publisher ID
+Unpublished 0.5.x/0.6.x iterations are consolidated into **0.5.0**. Internal patch
+revisions and previous-version recovery fixtures stay unchanged for local upgrades.
 
-Create a publisher in the Visual Studio Marketplace and change:
+## Prepare
 
-```json
-"publisher": "mm-lab"
-```
+Use Node.js 22+. Keep caches and outputs under the repository:
 
-in `package.json` to your actual Publisher ID.
-
-If your Publisher ID is `mm-lab`, no change is needed.
-
-## 2. Repository metadata
-
-The Marketplace repository, issue tracker, and homepage are configured as:
-
-```json
-"repository": {
-  "type": "git",
-  "url": "https://github.com/mm-lab-dev/codex-ui-customizer.git"
-},
-"bugs": {
-  "url": "https://github.com/mm-lab-dev/codex-ui-customizer/issues"
-},
-"homepage": "https://github.com/mm-lab-dev/codex-ui-customizer#readme"
-```
-
-## 3. Package and inspect
-
-Use Node.js 22 or newer for the packaging tool.
-
-```bash
+```powershell
+$env:npm_config_cache = Join-Path (Get-Location) '.cache/npm'
+$env:TEMP = Join-Path (Get-Location) '.tmp'
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npx @vscode/vsce ls
-npm run package
+npm run package -- --out dist/codex-ui-customizer-0.5.0.vsix
 ```
 
-Test the generated VSIX on both:
+Check package version, README image links, included assets, and exclusion of tests,
+scripts, caches and previous VSIX files. Runtime dependency is `acorn`; the scoped
+minimatch override fixes a build-tool advisory without shipping minimatch.
 
-- Local VS Code, if desired
-- Remote-SSH where Codex runs remotely
+README previews can be regenerated with `scripts/render-readme-images.cjs`;
+the script uses React 18.3.1 in `.tmp/directory-browser/node_modules` and Chromium.
+The pictures use sample data and do not capture the user's conversations.
 
-## 4. Publish
+With the local cache/temp variables above set:
 
-After authenticating your Marketplace publisher:
-
-```bash
-npm run publish
+```powershell
+npm install --prefix .tmp/directory-browser --no-audit --no-fund react@18.3.1 react-dom@18.3.1
+node scripts/render-readme-images.cjs
 ```
 
-Or upload the generated VSIX manually from the Marketplace publisher management page.
+## Before publishing
 
-## 5. Release notes
+- Install the VSIX manually, run Apply, wait for completion, then reload. Verify
+  all/cwd, pin persistence, the open-chat pin, paste, and optional file opening.
+- Check the Remote-SSH host if publishing Remote-SSH compatibility claims.
+- Commit and push source/README images to the configured repository so the image
+  URLs rewritten by vsce are accessible. Publisher is `mm-lab`.
+- A local unreleased 0.6.x install may require a forced/manual VSIX downgrade.
 
-Update `CHANGELOG.md` for every release and bump `version` in `package.json`.
+Publishing is a separate action: upload the VSIX to the Marketplace, or authenticate
+the publisher and run `npm run publish`. Preparation does not publish, push or tag.

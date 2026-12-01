@@ -1,0 +1,335 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const acorn = require("acorn");
+const { fixture } = require("./helpers/file-links");
+const { loadExtension } = require("./helpers/extension-host");
+const { createDirectoryFilterRuntime, transformDirectoryFilter, DirectoryFilterManager } = require("../directory-filter");
+const { transformHeader } = require("../directory-filter-header");
+
+const sourcePromise = fs.readFile(path.join(__dirname, "fixtures", "codex-directory-filter.txt"), "utf8");
+const headerPromise = fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header.txt"), "utf8");
+function runtime({ roots = ["C:\\src\\one"], storage = new Map(), blockedStorage = false, language = "ja", rows = [] } = {}) {
+  const events = new Map();
+  const api = createDirectoryFilterRuntime({ useMemo: fn => fn(), useSyncExternalStore: (_, read) => read() },
+    (type, props) => ({ type, props }), atom => atom, () => rows, () => ({ workspace: { rootPaths: roots } }),
+    { getItem: key => { if (blockedStorage) throw Error("blocked"); return storage.get(key); }, setItem: (key, value) => { if (blockedStorage) throw Error("blocked"); storage.set(key, value); } },
+    { addEventListener: (name, listener) => events.set(name, listener) }, language);
+  return { ...api, storage, roots, events };
+}
+
+test("directory matching respects path boundaries, Windows case, POSIX case and execution hosts", () => {
+  const r = runtime();
+  const windows = [r.normalize("C:\\SRC\\one\\")];
+  for (const cwd of ["c:/src/ONE", "C:\\src\\one\\sub"]) assert.equal(r.belongs({ cwd, hostId: "local" }, windows), true);
+  for (const cwd of ["C:/src/one-more", "C:/src/two", null, "relative/path"]) assert.equal(r.belongs({ cwd, hostId: "local" }, windows), false);
+  for (const hostId of ["ssh:dev", "durable", undefined]) assert.equal(r.belongs({ cwd: "C:/src/one", hostId }, windows), false);
+  assert.equal(r.belongs({ cwd: "/work/One/sub", hostId: "local" }, ["/work/One"]), true);
+  assert.equal(r.belongs({ cwd: "/work/one", hostId: "local" }, ["/work/One"]), false);
+  assert.equal(r.belongs({ cwd: "/work/one", hostId: "local" }, ["/"]), true);
+  assert.equal(r.belongs({ cwd: "\\\\SERVER\\share\\a", hostId: "local" }, [r.normalize("//server/share/")]), true);
+});
+
+test("default scope filters native list inputs, including pinned keys, before pagination/navigation", () => {
+  const rows = [{ key: "one", cwd: "C:/src/one", hostId: "local" }, { key: "two", cwd: "C:/src/two", hostId: "local" },
+    { key: "pinned", cwd: "C:/src/one/sub", hostId: "local" }, { key: "remote", cwd: "C:/src/one", hostId: "ssh:dev" }];
+  const r = runtime({ rows });
+  const original = () => {}, loadMore = {}, rowOptions = { canPin: true };
+  const rendered = r.List({ original, listProps: { threadKeys: ["two", "pinned", "one", "unknown", "remote"], catalogPageScope: loadMore, rowOptions } });
+  assert.equal(rendered.type, original);
+  assert.deepEqual(rendered.props.threadKeys, ["pinned", "one"]);
+  assert.equal(rendered.props.catalogPageScope, loadMore);
+  assert.equal(rendered.props.rowOptions, rowOptions);
+  assert.equal(r.Controls().props.value, "directory");
+});
+
+test("All shows every key with safe folder labels, full-path tooltips and original secondary content", () => {
+  const r = runtime({ rows: [{ key: "one", cwd: "C:/src/<one>", hostId: "local" }, { key: "remote", cwd: "/work/two", hostId: "ssh:dev" }] });
+  r.Controls().props.onChange({ target: { value: "all" } });
+  const keys = ["one", "remote", "unknown"];
+  const list = r.List({ original() {}, listProps: { threadKeys: keys, getRowSecondaryContent: () => "existing status" } });
+  assert.equal(list.props.threadKeys, keys);
+  const label = list.props.getRowSecondaryContent("one");
+  assert.equal(label.props.children[0].props.children, "existing status");
+  assert.equal(label.props.children[1].props.children, "<one>");
+  assert.equal(label.props.children[1].props.title, "C:/src/<one>");
+  assert.equal(list.props.getRowSecondaryContent("remote").props.children[1].props.children, "ssh:dev: two");
+  assert.equal(list.props.getRowSecondaryContent("unknown").props.children[1].props.children, "所属不明");
+});
+
+test("scope survives runtime recreation, is isolated per workspace, and handles blocked storage", () => {
+  const storage = new Map(), first = runtime({ storage });
+  first.Controls().props.onChange({ target: { value: "all" } });
+  assert.equal(runtime({ storage }).Controls().props.value, "all");
+  assert.equal(runtime({ storage, roots: ["C:/src/two"] }).Controls().props.value, "directory");
+  assert.equal(first.keyFor(["/a", "/b"]), first.keyFor(["/b", "/a", "/a"]));
+  const blocked = runtime({ blockedStorage: true });
+  blocked.Controls().props.onChange({ target: { value: "all" } });
+  assert.equal(blocked.Controls().props.value, "all");
+  storage.clear(); first.events.get("storage")({ key: null });
+  assert.equal(first.Controls().props.value, "directory");
+});
+
+test("multi-root workspaces match any open folder; an empty workspace shows All", () => {
+  const rows = [{ key: "a", cwd: "/a/sub", hostId: "local" }, { key: "b", cwd: "/b", hostId: "local" }, { key: "c", cwd: "/c", hostId: "local" }];
+  const listProps = { threadKeys: ["a", "b", "c"] };
+  assert.deepEqual(runtime({ roots: ["/a", "/b"], rows }).List({ original() {}, listProps }).props.threadKeys, ["a", "b"]);
+  const empty = runtime({ roots: [], rows });
+  assert.equal(empty.Controls().props.disabled, true);
+  assert.equal(empty.Controls().props.value, "all");
+  assert.deepEqual(empty.List({ original() {}, listProps }).props.threadKeys, ["a", "b", "c"]);
+});
+
+test("reviewed native functions transform into valid JavaScript; upstream edits stop detection", async () => {
+  const source = await sourcePromise;
+  const transformed = transformDirectoryFilter(source);
+  acorn.parse(transformed, { ecmaVersion: "latest", sourceType: "module" });
+  assert.ok(transformed.includes("function __cucDirectoryOriginalList(e)"));
+  assert.ok(transformed.includes("function __cucDirectoryOriginalActions(e)"));
+  assert.throws(() => transformDirectoryFilter(transformed), /Unrecognized/);
+  assert.throws(() => transformDirectoryFilter(source.replace("items:n", "items:[]")), /Unsupported/);
+  assert.throws(() => transformDirectoryFilter(source.replace("function CXi(e)", "function changed(e)")), /Unsupported/);
+  assert.throws(() => transformDirectoryFilter(source.replace("Dy=U", "Changed=U")), /Unsupported/);
+});
+
+async function setup(t) {
+  const f = await fixture(t);
+  const assets = path.join(f.root, "codex", "webview", "assets");
+  await fs.mkdir(assets, { recursive: true });
+  const source = await headerPromise, file = path.join(assets, "header-reviewed.js");
+  const legacySource = await sourcePromise;
+  const main = path.join(assets, "app-initial-4f253310bfcc.js");
+  const mainSource = legacySource + '\nvar Dy;export{Dy as _yn};const header="./header-reviewed.js";\n// nH as LCt,OE as ben,rH as ICt,AE as gen,kg as FTn,ly as nbn,Fmt as obn,a_ as Pwn';
+  await fs.writeFile(main, mainSource);
+  await fs.writeFile(file, source);
+  await fs.writeFile(path.join(assets, "index.js"), 'const deps=["./app-initial-4f253310bfcc.js"];');
+  await fs.writeFile(path.join(assets, "main.css"), "body {}\n");
+  await fs.writeFile(path.join(assets, "..", "index.html"), '<script type="module" src="./assets/index.js"></script><link rel="stylesheet" href="./assets/main.css">');
+  const manager = new DirectoryFilterManager({ getExtension: () => f.extension, storageRoot: path.join(f.root, "directory-backups") });
+  return { ...f, assets, source, sidebar: file, main, mainSource, manager };
+}
+
+test("module installation is idempotent, restores exact originals, and keeps unknown edits", async t => {
+  const f = await setup(t);
+  assert.equal((await f.manager.inspect(true)).state, "unapplied");
+  assert.equal((await f.manager.reconcile(true)).changed, true);
+  const patched = await fs.readFile(f.sidebar, "utf8");
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), patched);
+  assert.equal((await f.manager.reconcile(false)).changed, true);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+  await f.manager.reconcile(true);
+  await fs.appendFile(f.sidebar, "// unknown edit\n");
+  await assert.rejects(f.manager.reconcile(false), /refusing to overwrite/);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), patched + "// unknown edit\n");
+});
+
+test("corrupt backups and unrecognized patches cannot be overwritten", async t => {
+  const f = await setup(t);
+  await f.manager.reconcile(true);
+  const target = await f.manager.target();
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: f.sidebar, source: f.source, hash: "invalid" }));
+  await assert.rejects(f.manager.reconcile(false), /Invalid.*backup/);
+  await fs.unlink(target.recordFile);
+  await assert.rejects(f.manager.reconcile(true), /Unrecognized/);
+});
+
+test("unsupported and ambiguous modules are read-only with clear status", async t => {
+  const f = await setup(t);
+  await fs.writeFile(f.sidebar, f.source.replace("View all ({total})", "Upstream changed"));
+  const changed = await fs.readFile(f.sidebar, "utf8");
+  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), changed);
+  await assert.rejects(fs.stat(path.join(f.root, "directory-backups")), /ENOENT/);
+  await fs.writeFile(f.sidebar, f.source);
+  await fs.writeFile(path.join(f.assets, "header-other.js"), f.source);
+  await fs.appendFile(f.main, 'const another="./header-other.js";');
+  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+  await fs.writeFile(path.join(f.assets, "..", "index.html"), '<script type="module" src="../escape.js"></script>');
+  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+});
+
+test("Apply, disabled setting, Remove, status and suspension manage the directory filter with plain paste", async t => {
+  const f = await setup(t);
+  const root = f.extension.extensionPath;
+  const h = await loadExtension(root, false, { settings: { "directoryFilter.enabled": true, "plainTextPaste.enabled": true } });
+  t.after(h.dispose);
+  const applied = await h.commands.get("codexUiCustomizer.apply")();
+  assert.equal(applied.directoryFilter.state, "reload-pending");
+  assert.equal(applied.plainTextPaste.state, "reload-pending");
+  const css = await fs.readFile(path.join(f.assets, "main.css"), "utf8");
+  assert.ok(css.includes("[data-cuc-pin-row]:hover"));
+  assert.ok(css.includes(":has(:focus-visible)"));
+  assert.equal((await h.commands.get("codexUiCustomizer.showTarget")()).directoryFilter.state, "applied");
+  assert.ok(h.lines.some(line => line.startsWith("Directory filter: applied")));
+  h.setSetting("directoryFilter.enabled", false);
+  await h.commands.get("codexUiCustomizer.apply")();
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+  h.setSetting("directoryFilter.enabled", true);
+  await h.commands.get("codexUiCustomizer.apply")();
+  await h.commands.get("codexUiCustomizer.remove")();
+  await h.customizations.autoCheck();
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+  assert.equal(await fs.readFile(path.join(f.assets, "index.js"), "utf8"), 'const deps=["./app-initial-4f253310bfcc.js"];');
+  assert.deepEqual(h.settingWrites, []);
+});
+
+test("IDE adapter wraps the actual preview, history merge, header and row binding", async () => {
+  const source = await headerPromise;
+  const patched = transformHeader(source);
+  for (const name of ["Pt", "Zt", "pt"]) assert.ok(patched.includes(`function __cucDirectoryOriginal${name}(`));
+  assert.ok(patched.includes("SF as __cucDirectoryNativeRow"));
+  assert.ok(patched.includes("function De({__cucDirectorySummary:row,...props})"));
+  assert.throws(() => transformHeader(source.replace("View all ({total})", "Upstream changed")), /Unsupported/);
+  assert.throws(() => transformHeader(patched), /Unrecognized/);
+});
+
+test("Apply migrates an exact 0.5.0 sidebar patch to the IDE header; Remove restores both", async t => {
+  const f = await setup(t);
+  const legacy = await f.manager.legacyTarget();
+  await fs.mkdir(legacy.directory, { recursive: true });
+  const hash = require("node:crypto").createHash("sha256").update(f.mainSource).digest("hex");
+  await fs.writeFile(legacy.recordFile, JSON.stringify({ file: f.main, hash, source: f.mainSource }));
+  await fs.writeFile(f.main, transformDirectoryFilter(f.mainSource));
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  assert.equal((await f.manager.reconcile(true)).changed, true);
+  assert.equal(await fs.readFile(f.main, "utf8"), f.mainSource);
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v9"));
+  assert.equal((await f.manager.inspect(true)).state, "applied");
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+  assert.equal(await fs.readFile(f.main, "utf8"), f.mainSource);
+});
+
+test("unrecognized legacy edits stop migration before the IDE header changes", async t => {
+  const f = await setup(t), legacy = await f.manager.legacyTarget();
+  await fs.mkdir(legacy.directory, { recursive: true });
+  const hash = require("node:crypto").createHash("sha256").update(f.mainSource).digest("hex");
+  await fs.writeFile(legacy.recordFile, JSON.stringify({ file: f.main, hash, source: f.mainSource }));
+  await fs.writeFile(f.main, transformDirectoryFilter(f.mainSource) + "// unrelated edit");
+  await assert.rejects(f.manager.reconcile(true), /refusing to overwrite/);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("0.5.1 headers upgrade to pins/toggle without losing the original and can restore exactly", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v2.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 2 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v9"));
+  const record = JSON.parse(await fs.readFile(target.recordFile, "utf8"));
+  assert.equal(record.revision, 9);
+  assert.equal(record.source, f.source);
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  // Model interruption after the backup update but before asset replacement.
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("0.6.0 pin headers upgrade to selected/hover styling and preserve exact restoration", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v3.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 3 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v9"));
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("0.6.1 headers upgrade to CSS pin visibility and contextual history controls", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v4.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 4 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  const updated = await fs.readFile(f.sidebar, "utf8");
+  assert.ok(updated.includes("directory-filter:ide-header:v9"));
+  assert.ok(updated.includes("function zt(props)"));
+  assert.ok(!updated.includes("setHovered"));
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("0.6.2 headers upgrade from volatile native pins to verified persistent IDE state", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v5.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 5 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  const updated = await fs.readFile(f.sidebar, "utf8");
+  assert.ok(updated.includes("directory-filter:ide-header:v9"));
+  assert.ok(updated.includes("codex-ui-customizer.pins.v1"));
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("0.6.3 headers upgrade to dark scope/header pins and restore exactly", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v6.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 6 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  const updated = await fs.readFile(f.sidebar, "utf8");
+  assert.ok(updated.includes("directory-filter:ide-header:v9"));
+  assert.ok(updated.includes("__cucDirectoryCurrentSavedPin"));
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});
+
+test("directory filtering defaults to enabled and workspace configuration is restricted", () => {
+  const manifest = require("../package.json");
+  assert.equal(manifest.contributes.configuration.properties["codexUiCustomizer.directoryFilter.enabled"].default, true);
+  assert.ok(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations.includes("codexUiCustomizer.directoryFilter.enabled"));
+});
+
+test("Apply installs the directory filter when the setting has never been configured", async t => {
+  const f = await setup(t);
+  const h = await loadExtension(f.extension.extensionPath, false, { settings: { "directoryFilter.enabled": undefined } });
+  t.after(h.dispose);
+  const result = await h.commands.get("codexUiCustomizer.apply")();
+  assert.equal(result.directoryFilter.state, "reload-pending");
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v9"));
+});
+
+test("0.6.4/0.6.5 headers upgrade to refetch-safe persistent header controls", async t => {
+  const f = await setup(t), target = await f.manager.target();
+  const old = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-v7.txt"), "utf8");
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(old), revision: 7 }));
+  await fs.writeFile(f.sidebar, old);
+  assert.equal((await f.manager.inspect(true)).state, "outdated");
+  await f.manager.reconcile(true);
+  const updated = await fs.readFile(f.sidebar, "utf8");
+  assert.ok(updated.includes("directory-filter:ide-header:v9"));
+  assert.ok(updated.includes("confirmedRow"));
+  assert.equal((await f.manager.reconcile(true)).changed, false);
+  await f.manager.reconcile(false);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+});

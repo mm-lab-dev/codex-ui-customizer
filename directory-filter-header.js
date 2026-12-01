@@ -1,0 +1,199 @@
+"use strict";
+
+const acorn = require("acorn");
+const { createHash } = require("node:crypto");
+const hash = value => createHash("sha256").update(value).digest("hex");
+const { createConversationPins } = require("./conversation-pins");
+const { createPersistentPinState } = require("./persistent-pin-state");
+
+// Injected into the IDE header module, where both the home preview and the
+// searchable history popover obtain their merged conversation list.
+function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, language, pinning) {
+  const listeners = new Set(), saved = new Map();
+  const ja = language?.startsWith("ja");
+  const text = ja ? { current: "cwd", scope: "会話の表示範囲", currentDescription: "現在の作業ディレクトリの会話", unknown: "所属不明", empty: "このフォルダーの会話はありません", open: "フォルダーを開いてください" } :
+    { current: "cwd", scope: "Conversation scope", currentDescription: "Chats in the current working directory", unknown: "Unknown folder", empty: "No chats in this folder", open: "Open a folder to filter conversations" };
+  const normalize = value => {
+    if (typeof value !== "string" || !value) return null;
+    let result = value.replace(/\\/g, "/");
+    const windows = /^[a-z]:\//i.test(result) || result.startsWith("//");
+    if (!windows && !result.startsWith("/")) return null;
+    result = result.replace(/\/+$/, "") || "/";
+    return windows ? result.toLowerCase() : result;
+  };
+  const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+  const notify = () => { for (const listener of listeners) listener(); };
+  events.addEventListener("storage", event => {
+    if (event.key == null || event.key.startsWith("codex-ui-customizer.directory-scope.v1:")) { saved.clear(); notify(); }
+  });
+  function read(key) {
+    if (!saved.has(key)) {
+      let mode; try { mode = storage?.getItem(key); } catch { /* Memory fallback. */ }
+      saved.set(key, mode === "all" ? "all" : "directory");
+    }
+    return saved.get(key);
+  }
+  function useScope() {
+    const projects = useProjects();
+    const roots = [...new Set(Object.values(projects ?? {}).flatMap(project => project.rootPaths ?? []).map(normalize).filter(Boolean))].sort();
+    const key = "codex-ui-customizer.directory-scope.v1:" + JSON.stringify(roots);
+    const mode = React.useSyncExternalStore(subscribe, () => read(key), () => "directory");
+    return { roots, key, mode: roots.length ? mode : "all" };
+  }
+  function Controls() {
+    const scope = useScope();
+    const select = mode => {
+      saved.set(scope.key, mode);
+      try { storage?.setItem(scope.key, mode); } catch { /* Memory fallback. */ }
+      notify();
+    };
+    return jsx("span", {
+      role: "group", "aria-label": text.scope, "data-cuc-directory-scope": "ide-header", "data-cuc-scope-mode": scope.mode,
+      className: "no-drag",
+      style: { display: "inline-flex", flexShrink: 0, fontSize: "12px", border: "1px solid var(--vscode-dropdown-border, #555)", borderRadius: "5px", overflow: "hidden" },
+      children: ["all", "directory"].map(mode => jsx("button", {
+        key: mode, type: "button", "data-cuc-scope": mode, "aria-pressed": scope.mode === mode, "data-selected": scope.mode === mode,
+        "aria-label": mode === "all" ? "all" : text.currentDescription,
+        title: mode === "all" ? "all" : scope.roots.length ? text.currentDescription + "\n" + scope.roots.join("\n") : text.open,
+        disabled: mode === "directory" && !scope.roots.length, onClick: () => select(mode),
+        style: { border: 0, padding: "3px 7px", lineHeight: "16px", fontSize: "inherit", fontWeight: scope.mode === mode ? 600 : 400, color: scope.mode === mode ? "#fff" : "inherit", boxShadow: scope.mode === mode ? "inset 0 0 0 1px var(--vscode-focusBorder, #007fd4)" : "none", whiteSpace: "nowrap", cursor: "pointer", background: scope.mode === mode ? "#173e76" : "transparent", opacity: mode === "directory" && !scope.roots.length ? 0.4 : 1 },
+        children: mode === "all" ? "all" : text.current,
+      })),
+    });
+  }
+  function metadata(item) {
+    if (item.conversation) return item.conversation;
+    if (item.pendingThreadStart) return { cwd: item.pendingThreadStart.task?.cwd, hostId: item.pendingThreadStart.task?.hostId ?? "local" };
+    const worktree = item.pendingWorktree;
+    return { cwd: worktree?.sourceWorkspaceRoot ?? worktree?.worktreeWorkspaceRoot, hostId: worktree?.hostId };
+  }
+  function belongs(item, roots) {
+    const row = metadata(item), cwd = normalize(row.cwd);
+    return row.hostId === "local" && cwd != null && roots.some(root => cwd === root || cwd.startsWith(root === "/" ? root : root + "/"));
+  }
+  function useMerged(items) {
+    const scope = useScope();
+    const ordered = pinning.useOrdered(items);
+    return React.useMemo(() => scope.mode === "all" ? ordered : ordered.filter(item => belongs(item, scope.roots)), [ordered, scope.mode, scope.key]);
+  }
+  function useFolderSuffix(row, previous) {
+    const scope = useScope();
+    if (scope.mode !== "all") return previous;
+    const cwd = row?.cwd, host = row?.hostId && row.hostId !== "local" ? row.hostId + ": " : "";
+    const folder = typeof cwd === "string" && cwd ? cwd.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || cwd : text.unknown;
+    return jsx("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px", minWidth: 0, maxWidth: "120px", flexShrink: 1, overflow: "hidden", verticalAlign: "middle" }, children: [
+      jsx("span", { key: "native", style: { display: "contents" }, children: previous }),
+      jsx("span", { key: "folder", "data-cuc-folder": "", title: host + (cwd || text.unknown), style: { display: "inline-block", maxWidth: "120px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: 0.65, fontSize: "11px" }, children: host + folder }),
+    ] });
+  }
+  function Empty() {
+    return jsx("div", { role: "status", style: { padding: "6px 0", opacity: 0.65, fontSize: "12px" }, children: text.empty });
+  }
+  return { Controls, useMerged, useFolderSuffix, Empty };
+}
+
+function transformHeader(source) {
+  if (source.includes("__cucDirectory") || source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized directory-filter header patch.");
+  const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+  const functions = new Map(ast.body.filter(node => node.type === "FunctionDeclaration").map(node => [node.id.name, node]));
+  const hashes = {
+    Pt: "9d2a520c88d3acd1a76c0fa835b2016589da69233a2d91ea7a26ca4d78ab5bad",
+    pt: "92b34785ac3be41680a2544305bd8eb333cbee534ade6677f0087a071ee0710e",
+    zt: "99014c730ad5cd5efc7db51dc14e996762e5a2346de7475ac2563ef2694856a2",
+    Zt: "6060b6006b9bb0b7a067dcbc7eca5d5dbb745e756bad3c0e3e72cf1813e791dc",
+    Wt: "8c98adce479b13b658d39459704889c0d04000d5ebc043c051cb91648eb5318c",
+    Ft: "f0ba35f8eeec7d23b3d062e01788fb91c6d9bf377e6ef35f762f32b283d6593f",
+    _t: "f9af6b03d57ab1caef3d8b8c4bcf1cb0978ec651a1a4c467779a180f60be9dce",
+  };
+  for (const [name, expected] of Object.entries(hashes)) {
+    const node = functions.get(name);
+    if (!node || hash(source.slice(node.start, node.end)) !== expected) throw Error(`Unsupported IDE directory-filter adapter: ${name}.`);
+  }
+  const imports = ast.body.filter(node => node.type === "ImportDeclaration");
+  const main = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "SF" && spec.local.name === "De"));
+  const react = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "Mtt" && spec.local.name === "c"));
+  const summary = imports.find(node => node.specifiers.some(spec => spec.imported?.name === "$Zt" && spec.local.name === "j"));
+  if (!main || !react || !summary || !/^\.\/app-initial-[\w-]+\.js$/.test(main.source.value)) throw Error("Unsupported IDE directory-filter imports.");
+  // Existing imports remain intact; only the row binding is renamed. Projects
+  // are obtained from the same per-window native catalog as the IDE header.
+  const changes = [[main.start, main.end, source.slice(main.start, main.end).replace("SF as De", "SF as __cucDirectoryNativeRow")]];
+  for (const name of ["Pt", "Zt", "pt", "Wt", "_t", "zt"]) {
+    const node = functions.get(name);
+    let body = source.slice(node.start, node.end);
+    if (!["Wt", "_t"].includes(name)) body = body.replace(`function ${name}(`, `function __cucDirectoryOriginal${name}(`);
+    if (name === "_t") body = body.replace("{return", "{if(e.__cucPinned)return!0;return");
+    if (name === "pt") body = body.replace("conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,", "conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,__cucDirectorySummary:e.conversation,");
+    if (name === "Wt") body = body.replace("conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,", "conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,__cucDirectorySummary:n.conversation,");
+    changes.push([node.start, node.end, body]);
+  }
+  let result = source;
+  for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
+  result += `
+/* codex-ui-customizer:directory-filter:ide-header:v9 */
+import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
+var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins;
+function __cucDirectoryUsePins(){
+ const scope=w(Fe),query=g(__cucDirectoryPinsQuery);
+ const saved=C(__cucDirectoryStateQuery,__cucDirectoryPersistedPins.key);
+ const persisted=c().useMemo(()=>__cucDirectoryPersistedPins.read(saved.data),[saved.data]);
+ const native=__cucDirectoryBridge?.pinnedThreads!=null;
+ const hostFor=c().useCallback(id=>__cucDirectoryPinHost(scope.get,id),[scope]);
+ const canChange=c().useCallback(row=>{if(!__cucDirectoryPersistedPins.validRow(row))return false;if(!native)return true;const host=hostFor(row.conversationId);return host==null?row.hostId==="local":host===row.hostId},[hostFor,native]);
+ const set=c().useCallback(async(row,pinned)=>{
+  if(!canChange(row))return false;
+  if(native){
+   if(!__cucDirectoryBridge?.pinnedThreads)return false;
+   if(await __cucDirectorySetPin(scope,row.conversationId,pinned)!==true)return false;
+   const confirmed=await __cucDirectoryAwaitRpc(__cucDirectoryBridge.pinnedThreads.list());
+   return __cucDirectoryPins.isPinned(row,confirmed,hostFor)===pinned;
+  }
+  if(!__cucDirectoryBridge?.applicationState)return false;
+  await __cucDirectoryUpdateState(scope,__cucDirectoryPersistedPins.key,value=>__cucDirectoryPersistedPins.update(value,row,pinned));
+  const confirmed=await __cucDirectoryAwaitRpc(__cucDirectoryBridge.applicationState.read(__cucDirectoryPersistedPins.key));
+  return __cucDirectoryPersistedPins.has(confirmed.value,row)===pinned;
+ },[scope,canChange,native,hostFor]);
+ return{data:native?query.data:saved.isPending||saved.isLoading||saved.isError||persisted.error?undefined:persisted.data,error:native?query.isError:saved.isError||persisted.error,hostFor,canChange,set};
+}
+function __cucDirectoryGet(){
+ if(!__cucDirectoryRuntime){
+  __cucDirectoryInitPins();
+  __cucDirectoryPersistedPins=(${createPersistentPinState.toString()})();
+  let storage;try{storage=window.localStorage}catch{}
+  __cucDirectoryPins=(${createConversationPins.toString()})(c(),y().jsx,__cucDirectoryUsePins,document.documentElement.lang.startsWith("ja"));
+  __cucDirectoryRuntime=(${createHeaderDirectoryFilter.toString()})(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
+ }
+ return __cucDirectoryRuntime;
+}
+function Pt(items){return __cucDirectoryGet().useMerged(__cucDirectoryOriginalPt(items))}
+function __cucDirectoryCurrentPin(){
+ const location=d(),match=n("/local/:conversationId"),scope=w(Fe);
+ const confirmedHost=c().useRef(null);
+ const id=match?.params?.conversationId;
+ if(!id){confirmedHost.current=null;return null;}
+ const conversationId=F(id),explicitHost=new URLSearchParams(location.search??"").get("hostId"),identity=JSON.stringify([conversationId,explicitHost]);
+ const resolvedHost=explicitHost??__cucDirectoryPinHost(scope.get,conversationId);
+ if(confirmedHost.current?.identity!==identity)confirmedHost.current={identity,hostId:resolvedHost??"local"};
+ else if(resolvedHost!=null)confirmedHost.current.hostId=resolvedHost;
+ const hostId=confirmedHost.current.hostId;
+ return y().jsx(__cucDirectoryCurrentSavedPin,{conversationId,hostId},JSON.stringify([hostId,conversationId]));
+}
+function __cucDirectoryCurrentSavedPin({conversationId,hostId}){
+ const current=C(j,{threadId:conversationId,hostId}),confirmedRow=c().useRef(null),summary=current?.summary;
+ if(summary?.conversationId&&(summary.hostId==null||summary.hostId===hostId))confirmedRow.current={...summary,hostId};
+ const row=confirmedRow.current;
+ __cucDirectoryGet();
+ return row?.conversationId?y().jsx("span",{"data-cuc-header-pin":row.conversationId,className:"no-drag",children:y().jsx(__cucDirectoryPins.Button,{row,header:true})}):null;
+}
+function Zt(props){const home=qe(d().pathname);return y().jsx(__cucDirectoryOriginalZt,{...props,trailing:y().jsxs("div",{className:"no-drag",style:{display:"flex",alignItems:"center",gap:"4px"},children:[props.trailing,home?y().jsx(__cucDirectoryGet().Controls,{}):y().jsx(__cucDirectoryCurrentPin,{})]})})}
+function zt(props){const home=qe(d().pathname);return y().jsxs("div",{style:{minWidth:0},children:[home?null:y().jsx("div",{style:{display:"flex",justifyContent:"flex-end",padding:"4px 8px"},children:y().jsx(__cucDirectoryGet().Controls,{})}),y().jsx(__cucDirectoryOriginalzt,props)]})}
+function pt(props){return props.mergedTasks.length?y().jsx(__cucDirectoryOriginalpt,props):y().jsx(__cucDirectoryGet().Empty,{})}
+function De({__cucDirectorySummary:row,...props}){
+ const suffix=__cucDirectoryGet().useFolderSuffix(row,props.titleSuffix);
+ return y().jsxs("div",{"data-cuc-pin-row":row?.conversationId,style:{display:"flex",alignItems:"center",minWidth:0,width:"100%"},children:[y().jsx("div",{style:{flex:1,minWidth:0,overflow:"hidden"},children:y().jsx(__cucDirectoryNativeRow,{...props,titleSuffix:suffix})}),y().jsx(__cucDirectoryPins.Button,{row})]});
+}
+`;
+  acorn.parse(result, { ecmaVersion: "latest", sourceType: "module" });
+  return result;
+}
+
+module.exports = { createHeaderDirectoryFilter, transformHeader };

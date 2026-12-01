@@ -8,6 +8,8 @@ const { discoverCssTargets } = require("./css-targets");
 const { installFileLinks } = require("./file-link-controller");
 const { installCustomizations } = require("./customization-controller");
 const { PlainTextPasteManager } = require("./plain-text-paste");
+const { DirectoryFilterManager } = require("./directory-filter");
+const { PIN_STYLE } = require("./pin-style");
 
 const CODEX_EXTENSION_ID = "openai.chatgpt";
 const START_MARKER = "/* codex-ui-customizer:start */";
@@ -52,6 +54,7 @@ function getStyleBlock() {
     `  border: ${c.borderWidth} solid ${c.borderColor} !important;`,
     `  border-radius: ${c.borderRadius} !important;`,
     "}",
+    PIN_STYLE,
     END_MARKER,
   ].join("\n");
 }
@@ -240,6 +243,7 @@ function activate(context) {
   context.subscriptions.push(getOutput());
   customizations = installCustomizations(vscode, context, {
     fileLinks, plainTextPaste: new PlainTextPasteManager({ getExtension: () => vscode.extensions.getExtension(CODEX_EXTENSION_ID) }),
+    directoryFilter: new DirectoryFilterManager({ getExtension: () => vscode.extensions.getExtension(CODEX_EXTENSION_ID) }),
     applyCss: applyPatch, removeCss: removePatch, inspectCss: showTarget, log, getOutput,
   });
 }
