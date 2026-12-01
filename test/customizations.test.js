@@ -46,16 +46,17 @@ test("Remove persists across restart, settings and extension events; only Apply 
   const f = await setup(t, { settings: { autoApply: true }, delay: 10 });
   await f.h.commands.get("codexUiCustomizer.apply")();
   await f.h.commands.get("codexUiCustomizer.remove")();
-  f.h.updateEvent();
-  f.h.setSetting("userMessage.background", "#abcdef");
-  await settle();
+  await f.h.waitForAutomaticCheck(() => {
+    f.h.updateEvent();
+    f.h.setSetting("userMessage.background", "#abcdef");
+  });
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.equal(await fs.readFile(f.file, "utf8"), f.source);
   assert.equal(f.h.state.get(SUSPENDED_KEY), true);
   f.h.dispose();
   const restarted = await loadExtension(f.root, true, { state: f.h.state, settings: { autoApply: true }, delay: 10 });
   t.after(restarted.dispose);
-  await settle();
+  await restarted.waitForAutomaticCheck();
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.equal(await fs.readFile(f.file, "utf8"), f.source);
   assert.equal(restarted.notices.length, 0);
@@ -63,8 +64,7 @@ test("Remove persists across restart, settings and extension events; only Apply 
   assert.equal(restarted.state.get(SUSPENDED_KEY), false);
   assert.notEqual(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.notEqual(await fs.readFile(f.file, "utf8"), f.source);
-  restarted.setSetting("fileLinks.enabled", false);
-  await settle();
+  await restarted.waitForAutomaticCheck(() => restarted.setSetting("fileLinks.enabled", false));
   assert.equal(await fs.readFile(f.file, "utf8"), f.source);
   assert.notEqual(await fs.readFile(f.css, "utf8"), f.originalCss);
 });

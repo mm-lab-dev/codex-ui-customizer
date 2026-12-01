@@ -1,0 +1,4 @@
+# Serialized patch functions and frozen fixtures must keep identical bytes on every OS.
+*.js text eol=lf
+*.cjs text eol=lf
+test/fixtures/*.txt text eol=lf

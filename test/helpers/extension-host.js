@@ -79,7 +79,21 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
     get: key => state.get(key), update: async (key, value) => state.set(key, value),
   } };
   sandbox.module.exports.activate(context);
-  return { commands, lines, errors, fileLinks, customizations, settings, state, notices, executed, settingWrites, progresses,
+  async function waitForAutomaticCheck(trigger = () => {}) {
+    const previous = progresses.length;
+    trigger();
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const completed = progresses.slice(previous).find(entry => entry.options.location === vscode.ProgressLocation.Window && !entry.active);
+      if (completed) {
+        if (completed.failed) throw new Error("Automatic check failed: " + errors.join("; "));
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error("Timed out waiting for automatic check completion: " + lines.join("\n"));
+  }
+  return { commands, lines, errors, fileLinks, customizations, settings, state, notices, executed, settingWrites, progresses, waitForAutomaticCheck,
     dispose: () => context.subscriptions.forEach(d => d?.dispose?.()),
     updateEvent: () => extensionEvents.forEach(fn => fn()),
     setSetting: (key, value) => { settings[key] = value; configEvents.forEach(fn => fn({ affectsConfiguration: () => true })); },

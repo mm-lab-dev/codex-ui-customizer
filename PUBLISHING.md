@@ -65,6 +65,16 @@ node scripts/render-readme-images.cjs
 - FIX-063-01: reproduced the legacy upgrade failure before the fix; verified legacy patch recognition, idempotent Apply, exact restore/reapply, and refusal of modified patches. Existing Codex 26.1120.50957 patch and backup were also recognized in a read-only check. The serialized v2 function intentionally retains its legacy console label.
 - Pending before publication: installed-VSIX UI checks and Windows/Linux/macOS CI matrix. No install, publish, push, or tag was performed during preparation.
 
+## CI-063-02 verification (2026-12-01)
+
+- Windows CI raw log identified test 28 (fixed 80 ms wait expired before automatic file-link restoration completed) and test 133 (CRLF conversion changed the frozen plain-paste fixture bytes).
+- Test 28 now waits for completion of the automatic progress operation after each event/restart, with a diagnostic timeout. Production scheduling and patch recognition are unchanged.
+- `.gitattributes` fixes JavaScript sources and text fixtures to LF, including Windows checkouts with `core.autocrlf=true`.
+- Local Windows checkout: 141 tests passed. Fresh index checkouts with `core.autocrlf=true` and `false`, each with a clean CI-style dependency install: 141 passed in each.
+- Confirmed the true checkout converts README to CRLF while serialized JavaScript and the frozen legacy patch remain LF; the false checkout keeps README LF.
+- Repackaged 0.6.3 for verification: all 73 archive entries have the same names and byte hashes as the prepared VSIX. No new release or version bump is needed for this CI-only correction.
+- Hosted Windows/Linux/macOS CI still needs to run after pushing these changes.
+
 ## Before publishing
 
 - Install the VSIX manually, run Apply, wait for completion, then reload. Verify
