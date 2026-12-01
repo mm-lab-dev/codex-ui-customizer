@@ -8,7 +8,15 @@ const { loadExtension } = require("./helpers/extension-host");
 const { fixture } = require("./helpers/file-links");
 const { SUSPENDED_KEY } = require("../customization-controller");
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+
+async function waitFor(condition, description) {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() >= deadline) assert.fail(`Timed out waiting for ${description}`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
 
 async function setup(t, options = {}) {
   const f = await fixture(t);
@@ -83,10 +91,11 @@ test("Apply follows disabled file-link setting, restoring only that feature whil
 
 test("autoApply=false keeps both features read-only until explicit Apply", async t => {
   const f = await setup(t, { delay: 10 });
-  await settle();
-  f.h.setSetting("userMessage.background", "#abcdef");
-  f.h.updateEvent();
-  await settle();
+  await f.h.waitForAutomaticCheck();
+  await f.h.waitForAutomaticCheck(() => {
+    f.h.setSetting("userMessage.background", "#abcdef");
+    f.h.updateEvent();
+  });
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.equal(await fs.readFile(f.file, "utf8"), f.source);
   assert.equal(f.h.notices.length, 0);
@@ -97,19 +106,22 @@ test("autoApply=false keeps both features read-only until explicit Apply", async
 });
 
 test("startup/update events apply both once and do not repeat notices after restart", async t => {
-  const f = await setup(t, { settings: { autoApply: true }, delay: 10 });
-  f.h.updateEvent(); f.h.updateEvent();
-  await settle();
+  // Exercise a scheduled check that takes longer than the previous fixed wait.
+  const f = await setup(t, { settings: { autoApply: true }, delay: 150 });
+  await f.h.waitForAutomaticCheck(() => {
+    f.h.updateEvent();
+    f.h.updateEvent();
+  });
+  assert.equal(f.h.progresses.length, 1);
   assert.equal(f.h.notices.length, 1);
   const before = await fs.stat(f.file, { bigint: true });
-  f.h.updateEvent();
-  await settle();
+  await f.h.waitForAutomaticCheck(f.h.updateEvent);
   assert.equal(f.h.notices.length, 1);
   assert.equal((await fs.stat(f.file, { bigint: true })).mtimeNs, before.mtimeNs);
   f.h.dispose();
   const next = await loadExtension(f.root, true, { state: f.h.state, settings: { autoApply: true }, delay: 10 });
   t.after(next.dispose);
-  await settle();
+  await next.waitForAutomaticCheck();
   assert.equal(next.notices.length, 0);
 });
 
@@ -151,7 +163,7 @@ test("failed hash-guarded file restoration still removes CSS and stays suspended
   assert.equal(result.suspended, true);
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.equal(await fs.readFile(f.file, "utf8"), changed);
-  f.h.updateEvent(); await settle();
+  await f.h.waitForAutomaticCheck(f.h.updateEvent);
   assert.equal(await fs.readFile(f.css, "utf8"), f.originalCss);
   assert.equal(await fs.readFile(f.file, "utf8"), changed);
 });
@@ -166,11 +178,11 @@ test("reload is offered once per combined operation and only runs on button sele
   assert.equal(status.reloadPending, true);
   assert.equal(f.h.notices.length, 1);
   f.h.notices[0].respond("ウィンドウを再読み込み");
-  await settle();
+  await nextTurn();
   assert.deepEqual(f.h.executed, ["workbench.action.reloadWindow"]);
   await f.h.commands.get("codexUiCustomizer.remove")();
   f.h.notices[1].respond(undefined);
-  await settle();
+  await nextTurn();
   assert.equal(f.h.executed.length, 1);
 });
 
@@ -201,7 +213,7 @@ test("a notification response after disposal cannot reload the window", async t 
   await f.h.commands.get("codexUiCustomizer.apply")();
   f.h.dispose();
   f.h.notices[0].respond("Reload Window");
-  await settle();
+  await nextTurn();
   assert.deepEqual(f.h.executed, []);
 });
 
@@ -217,7 +229,7 @@ test("an unchanged unsupported build does not repeat warnings when CSS write cou
   f.h.dispose();
   const next = await loadExtension(f.root, true, { state: f.h.state, settings: { autoApply: true }, delay: 10 });
   t.after(next.dispose);
-  await settle();
+  await next.waitForAutomaticCheck();
   assert.equal(next.notices.length, 0);
   assert.equal(await fs.readFile(f.file, "utf8"), "const unknown=true;\n");
 });
@@ -236,14 +248,17 @@ test("Remove waits for another window's in-flight apply and leaves both features
   await paused;
   let removalFinished = false;
   const removal = f.h.commands.get("codexUiCustomizer.remove")().then(result => { removalFinished = true; return result; });
-  await settle();
-  const finishedDuringApply = removalFinished;
   const progress = f.h.progresses.at(-1);
-  assert.equal(progress.options.location, 15);
-  assert.equal(progress.active, true);
-  assert.ok(progress.reports.some(report => report.message.includes("Waiting for another window")));
-  release();
-  await Promise.all([background, removal]);
+  let finishedDuringApply;
+  try {
+    await waitFor(() => progress.reports.some(report => report.message.includes("Waiting for another window")), "Remove to report lock contention");
+    assert.equal(progress.options.location, 15);
+    assert.equal(progress.active, true);
+    finishedDuringApply = removalFinished;
+  } finally {
+    release();
+    await Promise.all([background, removal]);
+  }
   assert.equal(progress.active, false);
   assert.equal(progress.reports.at(-1).message, "Removing customizations…");
   assert.equal(finishedDuringApply, false);
@@ -336,8 +351,7 @@ test("an immediately queued command shows local waiting time before it can start
   const progress = f.h.progresses.at(-1);
   try {
     assert.ok(progress.reports.at(-1).message.includes("Waiting for the previous operation"));
-    await new Promise(resolve => setTimeout(resolve, 1100));
-    assert.ok(progress.reports.some(report => /\([1-9]\d*s\)/.test(report.message)));
+    await waitFor(() => progress.reports.some(report => /\([1-9]\d*s\)/.test(report.message)), "the elapsed wait to be reported");
     assert.equal(progress.active, true);
   } finally { release(); await Promise.all([applying, removing]); }
   assert.equal(progress.active, false);
@@ -382,7 +396,7 @@ test("legacy recovery cancellation never touches a legacy lock", async t => {
   const source = JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() });
   await fs.writeFile(path.join(control, "operation.lock"), source);
   const operation = f.h.commands.get("codexUiCustomizer.recoverLegacyLocks")();
-  for (let count = 0; count < 50 && !f.h.notices.length; count++) await new Promise(resolve => setTimeout(resolve, 5));
+  await waitFor(() => f.h.notices.length > 0, "the legacy lock recovery prompt");
   const notice = f.h.notices[0];
   assert.ok(notice.message.includes("shared or synced storage"));
   assert.equal(notice.actions[0].modal, true);
@@ -405,7 +419,7 @@ test("legacy recovery command restores an exited local owner's lock after confir
   await fs.rmdir(lock);
   await fs.writeFile(lock, JSON.stringify({ pid: owner.pid, createdAt: owner.createdAt }));
   const operation = f.h.commands.get("codexUiCustomizer.recoverLegacyLocks")();
-  for (let count = 0; count < 50 && !f.h.notices.length; count++) await new Promise(resolve => setTimeout(resolve, 5));
+  await waitFor(() => f.h.notices.length > 0, "the legacy lock recovery prompt");
   f.h.notices[0].respond("Recover exited legacy locks");
   assert.equal(await operation, 1);
   assert.equal((await f.h.customizations.inspect()).operationLock.state, "free");

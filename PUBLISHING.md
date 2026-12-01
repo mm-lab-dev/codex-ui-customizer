@@ -75,6 +75,13 @@ node scripts/render-readme-images.cjs
 - Repackaged 0.6.3 for verification: all 73 archive entries have the same names and byte hashes as the prepared VSIX. No new release or version bump is needed for this CI-only correction.
 - Hosted Windows/Linux/macOS CI still needs to run after pushing these changes.
 
+## CI-063-03 verification (2026-12-01)
+
+- The Windows Actions run passed tests 28 and 133 and failed test 31 at the first notification assertion (140 of 141 passed).
+- Customization tests now wait for automatic operations to finish, for progress or prompts to appear, or for the notification promise to settle. The startup and update test uses a 150 ms scheduling delay to exercise a check beyond the previous 80 ms wait.
+- The customization test file passed all 23 tests. Fresh Windows checkouts with `core.autocrlf=true` and `false` each passed all 141 tests after a clean CI-style dependency install.
+- This change affects tests and this record. Hosted CI for this follow-up remains pending.
+
 ## Before publishing
 
 - Install the VSIX manually, run Apply, wait for completion, then reload. Verify
