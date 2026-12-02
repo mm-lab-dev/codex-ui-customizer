@@ -1,0 +1,2 @@
+function AJ(){let{isDataRoute:e}=RJ.useContext(fY);return e?vXt():QYt()}
+export{AJ as cz};

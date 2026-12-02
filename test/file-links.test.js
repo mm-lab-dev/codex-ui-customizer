@@ -66,7 +66,12 @@ test("legacy manual patch migrates only using its hash-verified pristine origina
 test("unknown structures and multiple candidates remain byte-for-byte unchanged", async t => {
   for (const source of ["const unknown=true;", (await sourcePromise).replace("preview:!1", "preview:!0"), (await sourcePromise).replace("class CodexFileTarget", "class FirstTarget") + await sourcePromise]) {
     const f = await fixture(t, source);
-    assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+    const status = await f.manager.reconcile(true);
+    assert.equal(status.state, "unsupported");
+    assert.ok(status.reason.includes(`Codex ${f.extension.packageJSON.version}`));
+    assert.ok(status.reason.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
+    assert.ok(status.reason.includes("Details:"));
+    assert.equal((await f.manager.inspect(true)).reason, status.reason);
     assert.equal(await fs.readFile(f.file, "utf8"), source);
     await assert.rejects(fs.access(f.options.storageRoot), { code: "ENOENT" });
   }
@@ -98,7 +103,10 @@ test("corrupt backups and active locks prevent destructive operations", async t 
 
 test("managed marker without its backup is never backed up as a pristine original", async t => {
   const f = await fixture(t, transform(await sourcePromise));
-  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+  const status = await f.manager.reconcile(true);
+  assert.equal(status.state, "unsupported");
+  assert.ok(status.reason.includes("backup is missing"));
+  assert.ok(!status.reason.includes("Check for updates"));
   assert.equal((await f.manager.reconcile(false)).state, "unsupported");
   await assert.rejects(fs.access(f.options.storageRoot), { code: "ENOENT" });
 });

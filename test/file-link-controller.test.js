@@ -36,6 +36,14 @@ test("runtime errors are logged each time and identical error popups are suppres
   assert.equal(h.lines.filter(line => line.includes("Viewer failure")).length, 2);
 });
 
+test("unsupported status describes structure or verification rather than a version gate", async t => {
+  const f = await fixture(t, "const unknown = true;");
+  const h = host(f);
+  assert.equal((await h.controller.inspect(true)).state, "unsupported");
+  assert.ok(h.lines.includes("File links: Unsupported structure or unverifiable state / 構造未対応・状態検証不可"));
+  assert.ok(!h.lines.some(line => line.includes("Unsupported version")));
+});
+
 test("unmanaged legacy patch cannot be reported as a successful removal", async t => {
   const source = transform(await sourcePromise, true);
   const f = await fixture(t, source);

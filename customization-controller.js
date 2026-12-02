@@ -16,6 +16,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
   const selected = () => config().get("fileLinks.enabled", false) === true;
   const pasteSelected = () => config().get("plainTextPaste.enabled", true) === true;
   const directorySelected = () => config().get("directoryFilter.enabled", true) === true;
+  const startupSelected = () => config().get("startupChat.enabled", false) === true;
   plainTextPaste ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
   directoryFilter ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
   const automatic = () => config().get("autoApply", true) === true;
@@ -123,6 +124,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     channel.appendLine(`Excluded extensions: ${JSON.stringify(config().get("fileLinks.excludedExtensions", []))}`);
     channel.appendLine(`Settings plainTextPaste.enabled: ${pasteSelected()}`);
     channel.appendLine(`Settings directoryFilter.enabled: ${directorySelected()}`);
+    channel.appendLine(`Settings startupChat.enabled: ${startupSelected()}`);
   }
   async function inspect() {
     const saved = await store.readState();
@@ -135,7 +137,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const fileLinkOperationLock = links.backup ? await inspectOperationLock(links.backup) : undefined;
     if (fileLinkOperationLock) getOutput().appendLine(`File-link operation lock: ${fileLinkOperationLock.state}; ${fileLinkOperationLock.file}${fileLinkOperationLock.owner ? `; owner=${JSON.stringify(fileLinkOperationLock.owner)}` : ""}${fileLinkOperationLock.reason ? `; ${fileLinkOperationLock.reason}` : ""}`);
     const paste = await safe("Plain-text paste inspection", () => plainTextPaste.inspect(pasteSelected()));
-    const directory = await safe("Directory-filter inspection", () => directoryFilter.inspect(directorySelected()));
+    const directory = await safe("IDE header inspection", () => directoryFilter.inspect(directorySelected(), startupSelected()));
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
     getOutput().appendLine(`Plain-text paste: ${paste.state}; ${paste.reason ?? ""}`);
     if (css.state === "failed") getOutput().appendLine(`CSS: failed; ${css.reason}`);
@@ -149,7 +151,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const css = await safe("CSS", action === "remove" ? removeCss : applyCss);
     const links = await safe("File links", () => fileLinks.reconcile(action !== "remove" && selected()));
     const paste = await safe("Plain-text paste", () => plainTextPaste.reconcile(action !== "remove" && pasteSelected()));
-    const directory = await safe("Directory filter", () => directoryFilter.reconcile(action !== "remove" && directorySelected()));
+    const directory = await safe("IDE header", () => directoryFilter.reconcile(action !== "remove" && directorySelected(), action !== "remove" && startupSelected()));
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
     getOutput().appendLine(`Plain-text paste: ${paste.state}; ${paste.reason ?? ""}`);
     const changed = css.changed === true || links.changed === true || paste.changed === true || directory.changed === true;

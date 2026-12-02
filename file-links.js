@@ -1,4 +1,5 @@
 "use strict";
+const { unsupportedStructureMessage } = require("./compatibility-message");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -52,7 +53,7 @@ class FileLinkManager {
     const extension = this.getExtension();
     if (!extension) throw new Error('Codex "openai.chatgpt" is not installed on this extension host. For Remote-SSH, install both extensions on the same host.');
     const main = extension.packageJSON?.main;
-    if (typeof main !== "string" || !/\.(?:c?js)$/i.test(main)) throw new Error("Unsupported Codex entry point; package.json main must identify a JavaScript file.");
+    if (typeof main !== "string" || !/\.(?:c?js)$/i.test(main)) throw new Error(unsupportedStructureMessage("file-link handling", extension.packageJSON?.version, "Unsupported Codex entry point; package.json main must identify a JavaScript file."));
     const root = await fs.realpath(extension.extensionPath);
     const file = path.resolve(root, main);
     if (!within(root, file)) throw new Error("Codex entry point escapes its extension directory.");
@@ -92,7 +93,8 @@ class FileLinkManager {
     }
     if (analysis.kind === "legacy") return { ...base, state: "applied", reason: "Legacy manual MP4-only patch detected. It is not a pristine original; enable file links to migrate using a verified original." };
     if (analysis.kind === "official") return { ...base, state: "official", reason: analysis.reason };
-    if (analysis.kind === "unsupported") return { ...base, state: "unsupported", reason: analysis.reason };
+    if (analysis.kind === "unsupported") return { ...base, state: "unsupported",
+      reason: unsupportedStructureMessage("file-link handling", snapshot.version, analysis.reason) };
     if (record && digest !== record.originalHash) return { ...base, state: "unsupported", reason: "Entry point changed since the recorded backup. Refusing to overwrite another edit." };
     return { ...base, state: record?.restoredBy === this.runId ? "reload-pending" : "unapplied",
       reason: record?.restoredBy === this.runId ? "Original restored. Reload Window manually to unload the previous patch." : "Compatible handler detected; file-link override is not installed." };

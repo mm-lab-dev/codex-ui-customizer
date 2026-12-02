@@ -1,5 +1,14 @@
 # Change Log
 
+## 0.6.6
+
+- Support folder filtering, pins, and optional startup chat opening with Codex 26.1123.91003. Keep support for previously supported builds.
+- Add optional startup chat opening, disabled by default. Enable `startupChat.enabled` to open the most recently active chat in the current workspace, regardless of all/cwd or pins. This feature supports Codex 26.1120.50957 and 26.1123.91003.
+- Keep the new-chat screen when no matching chat is loaded. Preserve restored chats, explicitly opened panels, drafts, and user input; later history updates do not switch the chat.
+- Allow startup chat opening to be used independently of folder filtering. Apply and Remove manage both features.
+- Show the installed Codex version and update/reapply guidance when a feature cannot be applied because its internal structure is unsupported. Check updates to both Codex Customizer and Codex; if both are current, report a compatibility issue. Keep separate messages for missing files, backup problems, and conflicting edits.
+- Update a packaging dependency to address reported vulnerabilities.
+
 ## 0.6.5
 
 - Add a **… → Unpin all chats** action to the left of all/cwd in the home header and conversation history. Use a borderless ellipsis icon and a borderless menu row with hover/focus feedback.

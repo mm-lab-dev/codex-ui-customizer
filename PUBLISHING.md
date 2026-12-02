@@ -1,4 +1,18 @@
-# Release 0.6.5
+# Release 0.6.6
+
+Version **0.6.6** adds `startupChat.enabled` (default `false`). On the reviewed
+26.1120.50957 and 26.1123.91003 layouts, it opens the most recently active chat in the current
+workspace once after native history metadata loads. all/cwd and pin order do not
+affect selection. Restored routes, explicit new panels, drafts and user input
+take precedence. Empty history is preserved; unavailable startup data expires
+after 30 seconds. This feature shares verified header backups with directory
+filtering but can be enabled independently.
+
+This release also improves unsupported-structure diagnostics across directory
+filtering, file links, plain-text paste, and CSS discovery. Messages include the
+installed Codex version and update/reapply guidance, while missing files, backup
+problems, and conflicting edits retain their own diagnostics. Compatibility is
+still checked against internal structure; Codex 26.1007.21434 support is unchanged.
 
 Version **0.6.5** adds **… → Unpin all chats** to the left of all/cwd in the home
 header and conversation history. Confirmation explains that all saved pins are
@@ -52,13 +66,13 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-customizer-0.6.5.vsix
+npm run package -- --out dist/codex-customizer-0.6.6.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,
 scripts, caches and previous VSIX files. Runtime dependencies are `acorn` and
 `proper-lockfile` (with its transitive dependencies); the scoped
-minimatch override fixes a build-tool advisory without shipping minimatch.
+minimatch 11.0.10 override fixes build-tool advisories without shipping minimatch.
 
 README previews can be regenerated with `scripts/render-readme-images.cjs`;
 the script uses React 18.3.1 in `.tmp/directory-browser/node_modules` and Chromium.
@@ -70,6 +84,50 @@ With the local cache/temp variables above set:
 npm install --prefix .tmp/directory-browser --no-audit --no-fund react@18.3.1 react-dom@18.3.1
 node scripts/render-readme-images.cjs
 ```
+
+## Final 0.6.6 compatibility update (2026-12-02)
+
+- Version remains **0.6.6**. Added reviewed 26.1123.91003 workspace/pin/query/header/router bindings alongside the existing adapters. The open-chat pin reads the full thread state, and saved pins use the value-selecting query rather than its raw envelope.
+- All 163 Windows tests passed. Dependency audit: zero vulnerabilities. Added 26.1123 native fixtures, independent feature-toggle/restore checks, and rejection of changed exports/headers.
+- Chromium passed directory/pin/history checks on 26.1123 at 800 px and 500 px, plus regression checks on 26.1120. Startup checks passed in both directory-filter modes on 26.1123 with real React StrictMode.
+- Read-only preflight against the installed Windows 26.1123.91003 checked every imported native binding in each enabled header variant. No installed extension files were changed by the agent.
+- User-confirmed Remote-SSH check: operation worked after restarting the extension host. Before restart, the installed helper already contained the new message while the running process emitted the old message. Reinstalling the same version can leave old code active until the extension host restarts. The user did not report a separate checklist result for each feature.
+- Unsupported messages now direct users to check both Codex Customizer and Codex updates, and report incompatibility when both are current.
+- VSIX: `dist/codex-customizer-0.6.6.vsix` (75 entries). Verified version, default-off startup, all 18 runtime source files against local bytes, and development exclusions.
+- SHA256: `C19766C9A547A16A82071623DA49F0E0EF2F7CB21E06342C506467CF5E28BA63`. Sidecar: `dist/codex-customizer-0.6.6.vsix.sha256`.
+- Prior candidate retained as `dist/codex-customizer-0.6.6-before-26.1123.vsix`. Pending before publication: detailed per-feature restart/SSH smoke tests and hosted Windows/Linux/macOS CI. The agent did not install, publish, push, or tag during preparation.
+
+## Earlier 0.6.6 preparation results (2026-12-02; superseded)
+
+- Final release version: **0.6.6**, including startup chat and diagnostic improvements. README now focuses on user-facing features, settings, startup behavior, compatibility, and troubleshooting; implementation details remain in this preparation record.
+- Clean dependency installation succeeded. All 157 tests passed on Windows; dependency audit reported zero vulnerabilities after updating the packaging-only minimatch override to 11.0.10.
+- Chromium with real React StrictMode passed startup checks in both directory-filter modes, including cwd/activity selection, readiness, once-only navigation, and restored-route/draft/empty-history preservation.
+- VSIX: `dist/codex-customizer-0.6.6.vsix` (75 entries). Verified package and VSIX manifest identity/version, default-off startup setting, all 18 runtime JavaScript files against source, merged changelog, README image assets, and development/build-dependency exclusions.
+- SHA256: `103360067BAF31E2D9C9D4EA98425FDC55ECA76752910784B229B009F8F88587`. Sidecar: `dist/codex-customizer-0.6.6.vsix.sha256`.
+- The prior diagnostics-only 0.6.6 VSIX is retained locally as `dist/codex-customizer-0.6.6-diagnostics-only.vsix`. It is not the release artifact.
+- Pending before publication: installed-VSIX restart smoke test, Remote-SSH validation, and hosted Windows/Linux/macOS CI. No install, publish, push, or tag was performed during preparation.
+
+## Startup-chat candidate verification (2026-12-02; superseded)
+
+The development candidate below was labeled 0.6.7 during implementation. The
+final release is 0.6.6 and includes both startup chat and diagnostic improvements.
+
+- Windows: 157 tests passed, 0 failed, 0 skipped. Covered cwd/activity selection, readiness, cancellation, shared-header upgrades, idempotence, exact restoration, default-off configuration, and Apply/Remove suspension.
+- Chromium with real React StrictMode: both directory-filter modes passed native-query readiness, once-only selection, route replacement, restored-route/draft/empty-history preservation, and no React errors. Reproduce with `node scripts/verify-startup-chat-browser.cjs <chromium-executable>`; React/ReactDOM dependencies use the existing `.tmp/directory-browser/node_modules` fixture environment.
+- Read-only preflight against the installed Codex 26.1120.50957 generated both header variants using verified originals and the inspected router export. No installed Codex files were modified.
+- VSIX: `dist/codex-customizer-0.6.7.vsix` (75 entries). Verified identity/version, default-off setting, all 18 runtime JavaScript files against source bytes, and development exclusions.
+- SHA256: `95C418B2B9295FBA4EB7F2C29C4EB35408CE8B37191C1B715172725AEDA22C4E`. Sidecar: `dist/codex-customizer-0.6.7.vsix.sha256`.
+- Pending: installed-VSIX restart smoke test, Remote-SSH validation, and hosted Windows/Linux/macOS CI. No install, publish, push, or tag was performed during preparation.
+
+## Diagnostics-only candidate verification (2026-12-02; superseded)
+
+This earlier 0.6.6 candidate did not yet contain startup chat. Its VSIX is
+superseded by the final 0.6.6 package; use the final preparation results above.
+
+- Windows: 148 tests passed, 0 failed, 0 skipped. Covered unsupported CSS paths, compatibility messages, and file-link status wording.
+- VSIX: `dist/codex-customizer-0.6.6.vsix` (74 entries). Verified version, extension identity, all 17 runtime JavaScript files against source bytes, and exclusion of development artifacts.
+- SHA256: `E870362BF73E3C1F0CACE6C94E74FEF59291BEC136569A55ABC386C79F7A22ED`. Sidecar: `dist/codex-customizer-0.6.6.vsix.sha256`.
+- Pending: installed-VSIX smoke test, Remote-SSH validation, and hosted Windows/Linux/macOS CI. No install, publish, push, or tag was performed during preparation.
 
 ## 0.6.5 local preparation results (2026-12-01)
 

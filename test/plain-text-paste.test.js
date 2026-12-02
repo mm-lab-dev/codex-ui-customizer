@@ -187,7 +187,11 @@ test("changed modules and corrupt backups are never overwritten", async t => {
   assert.equal(await fs.readFile(f.module, "utf8"), changed);
   const target = await f.manager.target();
   await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, hash: "wrong", source: f.original }));
-  await assert.rejects(f.manager.reconcile(true), /Invalid.*backup/);
+  await assert.rejects(f.manager.reconcile(true), error => {
+    assert.match(error.message, /Invalid.*backup/);
+    assert.ok(!error.message.includes("Check for updates"));
+    return true;
+  });
   assert.equal(await fs.readFile(f.module, "utf8"), changed);
 });
 
@@ -196,7 +200,15 @@ test("unsupported and escaping script references stop before writing", async t =
   for (const html of ['<script type="module" src="../outside.js"></script>', '<script type="module" src="https://example.com/app.js"></script>',
     '<script type="module" src="./assets/index.js"></script><script type="module" src="./assets/other.js"></script>']) {
     await fs.writeFile(path.join(f.root, "webview", "index.html"), html);
-    await assert.rejects(f.manager.reconcile(true), /Unsupported/);
+    for (const operation of [() => f.manager.reconcile(true), () => f.manager.inspect(true)]) {
+      await assert.rejects(operation, error => {
+        assert.match(error.message, /Unsupported WebView/);
+        assert.ok(error.message.includes(`Codex ${f.extension.packageJSON.version}`));
+        assert.ok(error.message.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
+        return true;
+      });
+    }
+    assert.equal((await f.manager.inspect(false)).state, "unapplied");
     assert.equal(await fs.readFile(f.module, "utf8"), f.original);
   }
 });

@@ -1,6 +1,7 @@
 "use strict";
 
 const { assertOperationLock } = require("./operation-lock");
+const { unsupportedStructureMessage } = require("./compatibility-message");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -177,11 +178,12 @@ class DirectoryFilterManager {
   async target() {
     const legacy = await this.legacyTarget();
     const assets = path.dirname(legacy.file), main = await fs.readFile(legacy.file, "utf8");
+    const latest = main.includes("rb=J(Q,({get:e})=>By(e,yd.LOCAL_PROJECTS)??{})");
     const modern = main.includes("Vy=K(Q,({get:e})=>Ey(e,rm.LOCAL_PROJECTS)??{})");
-    if (modern ? !main.includes("Vy as JEn") : !main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
-    if (!(modern ? ["G$ as FJ", "YE as ncn", "XE as tcn", "ZE as Qsn"] : ["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
+    if (latest ? !main.includes("rb as YDn") : modern ? !main.includes("Vy as JEn") : !main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
+    if (!(latest ? ["U$ as jJ", "oD as eln", "sD as $cn", "cD as Xcn"] : modern ? ["G$ as FJ", "YE as ncn", "XE as tcn", "ZE as Qsn"] : ["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
     // Use the value-selecting query (xbt), not the raw {value} query (Dy).
-    if (!(modern ? ["zg as fPn", "xbt as MDn", "mbt as IDn", "y_ as cNn"] : ["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
+    if (!(latest ? ["Yg as fFn", "Vbt as NOn", "Pbt as LOn", "j_ as cPn"] : modern ? ["zg as fPn", "xbt as MDn", "mbt as IDn", "y_ as cNn"] : ["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
     const candidates = [];
     for (const name of await fs.readdir(assets)) {
       if (!/^header-[\w-]+\.js$/.test(name) || !main.includes(`./${name}`)) continue;
@@ -214,29 +216,58 @@ class DirectoryFilterManager {
     if (record && source !== record.source && source !== patchedSource) throw new Error("Directory-filter module changed since backup; refusing to overwrite it.");
     return { ...target, source, record, patchedSource, patched: source === patchedSource };
   }
-  async snapshot(validate = true) { return this.snapshotFile(await this.target(), transformHeader, validate, 14); }
+  async snapshot(validate = true, { directoryFilter = true, startupChat = false } = {}) {
+    const target = await this.target();
+    if (validate && startupChat) {
+      // Validate the extra native router export before emitting its import.
+      const source = await fs.readFile(target.file, "utf8");
+      const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+      const latest = source.includes("e1t as De");
+      const react = ast.body.find(node => node.type === "ImportDeclaration" && node.specifiers.some(spec => spec.imported?.name === (latest ? "grt" : "Ant") && spec.local.name === (latest ? "Xe" : "r")));
+      if (!react || !/^\.\/app-initial-[\w-]+\.js$/.test(react.source.value)) throw Error("Unsupported IDE startup-chat router import.");
+      const file = await fs.realpath(path.resolve(path.dirname(target.file), react.source.value));
+      if (!within(path.dirname(target.file), file)) throw Error("Unsupported IDE startup-chat router path.");
+      const router = await fs.readFile(file, "utf8");
+      const module = acorn.parse(router, { ecmaVersion: "latest", sourceType: "module" });
+      const binding = module.body.filter(node => node.type === "ExportNamedDeclaration").flatMap(node => node.specifiers).find(spec => spec.exported.name === (latest ? "cz" : "DR"));
+      const hook = module.body.find(node => node.type === "FunctionDeclaration" && node.id.name === binding?.local.name);
+      const reviewed = latest ? "function AJ(){let{isDataRoute:e}=RJ.useContext(fY);return e?vXt():QYt()}" : "function WJ(){let{isDataRoute:e}=QJ.useContext(EY);return e?LYt():_Yt()}";
+      if (!hook || router.slice(hook.start, hook.end) !== reviewed) throw Error("Unsupported IDE startup-chat navigation hook.");
+    }
+    target.revision = startupChat ? `14-startup-v1-${directoryFilter}` : 14;
+    return this.snapshotFile(target, source => transformHeader(source, { directoryFilter, startupChat }), validate, target.revision);
+  }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
-  async inspect(enabled) {
+  async inspect(enabled, startupChat = false) {
+    const selected = enabled || startupChat;
     try {
-      const target = await this.snapshot(enabled);
+      const target = await this.snapshot(selected, { directoryFilter: enabled, startupChat });
       const legacy = await this.legacySnapshot();
-      return { state: legacy.patched || target.outdated ? "outdated" : target.patched ? "applied" : "unapplied", changed: false, reason: `IDE header/history filter and pins: ${target.outdated ? "update available (run Apply)" : target.patched ? "installed" : "not installed"}; legacy sidebar=${legacy.patched ? "installed (run Apply to migrate)" : "restored"}; selected=${enabled}; ${target.file}` };
+      return { state: legacy.patched || target.outdated ? "outdated" : target.patched ? "applied" : "unapplied", changed: false, reason: `IDE header/history: ${target.outdated ? "update available (run Apply)" : target.patched ? "installed" : "not installed"}; legacy sidebar=${legacy.patched ? "installed (run Apply to migrate)" : "restored"}; directory filter and pins=${enabled}; startup chat=${startupChat}; ${target.file}` };
     } catch (error) {
-      if (/Unsupported|ENOENT/.test(error.message)) return { state: enabled ? "unsupported" : "unapplied", changed: false, reason: error.message };
+      if (/Unsupported|ENOENT/.test(error.message)) {
+        let reason = error.message;
+        const extension = this.getExtension();
+        if (selected && extension && /Unsupported/.test(error.message)) {
+          reason = unsupportedStructureMessage(startupChat ? "IDE header customizations (startup chat / directory filter)" : "the directory filter", extension.packageJSON?.version, error.message);
+        }
+        return { state: selected ? "unsupported" : "unapplied", changed: false, reason };
+      }
       throw error;
     }
   }
-  async reconcile(enabled) {
+  async reconcile(enabled, startupChat = false) {
+    const selected = enabled || startupChat;
     let target, changed = false;
-    try { target = await this.snapshot(enabled); } catch (error) {
+    try { target = await this.snapshot(selected, { directoryFilter: enabled, startupChat }); } catch (error) {
       if (/Unsupported|ENOENT/.test(error.message)) {
-        if (!enabled) {
+        if (!selected) {
           try {
             const legacy = await this.legacySnapshot();
             if (legacy.patched) { await this.replace(legacy, false); return { state: "reload-pending", changed: true, reason: "Legacy sidebar filter restored; IDE header is unavailable. Reload the window." }; }
           } catch (legacyError) { if (!/Unsupported|ENOENT/.test(legacyError.message)) throw legacyError; }
         }
-        return this.inspect(enabled);
+        return this.inspect(enabled, startupChat);
       }
       throw error;
     }
@@ -245,16 +276,16 @@ class DirectoryFilterManager {
     const legacy = await this.legacySnapshot();
     try {
       if (legacy.patched) { await this.replace(legacy, false); changed = true; }
-      if (target.patched !== enabled || enabled && target.outdated) { await this.replace(target, enabled); changed = true; }
+      if (target.patched !== selected || selected && target.outdated) { await this.replace(target, selected); changed = true; }
     } catch (error) { error.changed = changed; throw error; }
-    if (!changed) return this.inspect(enabled);
-    return { state: "reload-pending", changed: true, reason: `IDE header/history directory filter ${enabled ? "installed" : "restored"}; legacy sidebar restored; reload the window.` };
+    if (!changed) return this.inspect(enabled, startupChat);
+    return { state: "reload-pending", changed: true, reason: `IDE header/history ${selected ? "installed" : "restored"}; directory filter and pins=${enabled}; startup chat=${startupChat}; legacy sidebar restored; reload the window.` };
   }
   async replace(target, enabled) {
     if (enabled) {
       await fs.mkdir(target.directory, { recursive: true });
       const record = { file: target.file, hash: target.record?.hash ?? digest(target.source), source: target.record?.source ?? target.source,
-        patchedHash: digest(target.patchedSource), revision: 14 };
+        patchedHash: digest(target.patchedSource), revision: target.revision ?? 14 };
       // Retain the previous installed hash until replacement succeeds. A window
       // closed between backup update and asset replacement can resume safely.
       if (target.patched && target.source !== target.patchedSource) record.previousPatchedHash = digest(target.source);

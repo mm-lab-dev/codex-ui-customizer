@@ -8,6 +8,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { DEFAULTS, sanitizeStyleConfig } = require("./style");
 const { discoverCssTargets } = require("./css-targets");
+const { unsupportedStructureMessage } = require("./compatibility-message");
 const { installFileLinks } = require("./file-link-controller");
 const { installCustomizations } = require("./customization-controller");
 const { PlainTextPasteManager } = require("./plain-text-paste");
@@ -152,7 +153,15 @@ async function getCodexCssFiles() {
   }
 
   const assetsDir = path.join(codex.extensionPath, "webview", "assets");
-  const detected = await discoverCssTargets(codex.extensionPath);
+  let detected;
+  try {
+    detected = await discoverCssTargets(codex.extensionPath);
+  } catch (error) {
+    if (error.code === "UNSUPPORTED_CSS_STRUCTURE") {
+      error.message = unsupportedStructureMessage("CSS customization", codex.packageJSON?.version, error.message);
+    }
+    throw error;
+  }
   log(`Detected Codex ${codex.packageJSON?.version ?? "unknown"}: ${detected.cssFiles.length} stylesheet(s) linked by ${detected.htmlFile}`);
   return { codex, assetsDir, ...detected };
 }

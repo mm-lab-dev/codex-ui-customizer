@@ -6,7 +6,7 @@ const { REPORT_COMMAND } = require("./file-link-transform");
 const LABELS = {
   applied: "Applied / 適用済み", unapplied: "Not applied / 未適用",
   "reload-pending": "Reload pending / 再読み込み待ち",
-  unsupported: "Unsupported version or structure / 未対応バージョン・構造不一致",
+  unsupported: "Unsupported structure or unverifiable state / 構造未対応・状態検証不可",
   official: "Official support detected / 公式対応済み",
   failed: "Apply or restore failed / 適用・復元失敗",
 };

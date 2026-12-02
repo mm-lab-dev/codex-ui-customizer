@@ -132,6 +132,29 @@ test("validates all references before Apply writes, and reports failed detection
   await commands.get("codexUiCustomizer.showTarget")();
   assert.equal(errors.length, 1);
   assert.ok(lines.some(s => s.includes("CSS target detection failed:")));
+  assert.ok(!lines.some(s => s.includes("Check for updates")), "missing files must not be described as unsupported structure");
+});
+
+test("unsupported CSS structure reports Codex version and update guidance in Apply and status", async t => {
+  const root = await fixture(t, '<base href="./"><link rel="stylesheet" href="./assets/main.css">', { "main.css": "body {}" });
+  const h = await loadExtension(root, false, { version: "26.1007.21434" });
+  t.after(h.dispose);
+  for (const [html, detail] of [
+    ['<base href="./"><link rel="stylesheet" href="./assets/main.css">', "Unsupported <base>"],
+    ['<link rel="stylesheet" href="./assets/entry.js">', "Unsupported stylesheet path"],
+  ]) {
+    await fs.writeFile(path.join(root, "webview", "index.html"), html);
+    for (const command of ["codexUiCustomizer.apply", "codexUiCustomizer.showTarget"]) {
+      const result = await h.commands.get(command)();
+      assert.equal(result.css.state, "failed");
+      assert.ok(result.css.reason.includes("CSS customization"));
+      assert.ok(result.css.reason.includes("Codex 26.1007.21434"));
+      assert.ok(result.css.reason.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
+      assert.ok(result.css.reason.includes(`Details: ${detail}`));
+    }
+  }
+  assert.equal(await fs.readFile(path.join(root, "webview", "assets", "main.css"), "utf8"), "body {}");
+  assert.deepEqual(await fs.readdir(path.join(root, "webview", "assets")), ["main.css"]);
 });
 
 test("file-link and CSS management coexist through the real extension activation", async t => {

@@ -16,8 +16,9 @@ const windowSize = process.argv[3] ?? "800,650";
 if (!browser) throw Error("Usage: node scripts/verify-ide-directory-filter-browser.cjs <chromium-executable>");
 const directory = path.join(root, ".tmp", "ide-directory-filter-browser");
 fs.mkdirSync(directory, { recursive: true });
-const modern = process.argv[4] === "26.1120";
-const original = fs.readFileSync(path.join(root, modern ? "test/fixtures/codex-ide-header-26.1120.txt" : "test/fixtures/codex-ide-header.txt"), "utf8");
+const latest = process.argv[4] === "26.1123";
+const modern = latest || process.argv[4] === "26.1120";
+const original = fs.readFileSync(path.join(root, latest ? "test/fixtures/codex-ide-header-26.1123.txt" : modern ? "test/fixtures/codex-ide-header-26.1120.txt" : "test/fixtures/codex-ide-header.txt"), "utf8");
 const patched = transformHeader(original);
 const ast = acorn.parse(patched, { ecmaVersion: "latest", sourceType: "module" });
 const imports = ast.body.filter(n => n.type === "ImportDeclaration");
@@ -51,7 +52,7 @@ let conversations=[...Array.from({length:4},(_,i)=>({conversationId:'A'+(i+1),ti
 const noop=()=>undefined;
 var ${locals.map(name => `${name}=noop`).join(",")};
 ${executable}
-${modern ? require('./verify-ide-modern-mocks.cjs') : `const cache={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for('react.memo_cache_sentinel')),[])};
+${latest ? require('./verify-ide-latest-mocks.cjs') : modern ? require('./verify-ide-modern-mocks.cjs') : `const cache={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for('react.memo_cache_sentinel')),[])};
 nn=vt=qt=Ht=St=Tt=kt=cache;$=q=Q=Z=J=Et=At=jsx;Y=X=Jt=React;
 Lt=yt={default:(items,key)=>{const seen=new Set;return items.filter(item=>{const k=typeof key==='function'?key(item):item[key];if(seen.has(k))return false;seen.add(k);return true})}};
 c=()=>React;y=()=>jsx;__cucDirectoryProjects={};__cucDirectoryPinsQuery={};__cucDirectoryStateQuery={};he={};Yt={};Ie={};j={};ut={};dt={};ae={};nt={};

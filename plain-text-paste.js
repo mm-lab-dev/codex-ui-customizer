@@ -1,6 +1,7 @@
 "use strict";
 
 const { assertOperationLock } = require("./operation-lock");
+const { unsupportedStructureMessage } = require("./compatibility-message");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -91,9 +92,9 @@ class PlainTextPasteManager {
     const root = await fs.realpath(path.join(extension.extensionPath, "webview"));
     const html = (await fs.readFile(path.join(root, "index.html"), "utf8")).replace(/<!--[\s\S]*?-->/g, "");
     const scripts = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)];
-    if (scripts.length !== 1) throw new Error("Unsupported WebView: expected one module entry script.");
+    if (scripts.length !== 1) throw new Error(unsupportedStructureMessage("plain-text paste", extension.packageJSON?.version, "Unsupported WebView: expected one module entry script."));
     const reference = scripts[0][1];
-    if (!/^\.\/assets\/[\w.-]+\.js$/.test(reference)) throw new Error("Unsupported WebView module path.");
+    if (!/^\.\/assets\/[\w.-]+\.js$/.test(reference)) throw new Error(unsupportedStructureMessage("plain-text paste", extension.packageJSON?.version, "Unsupported WebView module path."));
     const file = await fs.realpath(path.resolve(root, reference));
     if (!within(root, file) || !(await fs.stat(file)).isFile()) throw new Error("WebView module escapes its directory.");
     const directory = path.join(this.storageRoot, hash(file));

@@ -67,7 +67,14 @@ function isWithin(root, file) {
 async function discoverCssTargets(extensionPath) {
   const webviewDir = path.join(extensionPath, "webview");
   const htmlFile = path.join(webviewDir, "index.html");
-  const references = getStylesheetReferences(await fs.readFile(htmlFile, "utf8"));
+  const html = await fs.readFile(htmlFile, "utf8");
+  let references;
+  try {
+    references = getStylesheetReferences(html);
+  } catch (error) {
+    error.code = "UNSUPPORTED_CSS_STRUCTURE";
+    throw error;
+  }
   const realRoot = await fs.realpath(webviewDir);
   const targets = [];
   const seen = new Set();
@@ -84,7 +91,7 @@ async function discoverCssTargets(extensionPath) {
       throw new Error(`Invalid URL encoding in stylesheet reference: ${href}`);
     }
     if (/[\\\x00-\x1f:?#]/.test(relative) || !/\.css$/i.test(relative)) {
-      throw new Error(`Unsupported stylesheet path: ${href}`);
+      throw Object.assign(new Error(`Unsupported stylesheet path: ${href}`), { code: "UNSUPPORTED_CSS_STRUCTURE" });
     }
     const file = path.resolve(webviewDir, relative);
     if (!isWithin(webviewDir, file)) throw new Error(`Stylesheet escapes webview directory: ${href}`);

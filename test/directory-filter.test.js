@@ -13,6 +13,35 @@ const { transformHeader } = require("../directory-filter-header");
 const sourcePromise = fs.readFile(path.join(__dirname, "fixtures", "codex-directory-filter.txt"), "utf8");
 const headerPromise = fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header.txt"), "utf8");
 
+test("26.1123 adapter uses reviewed native row, full thread state and value-selecting pin query", async () => {
+  const source = await fs.readFile(path.join(__dirname, "fixtures/codex-ide-header-26.1123.txt"), "utf8");
+  const result = transformHeader(source, { startupChat: true });
+  acorn.parse(result, { ecmaVersion: "latest", sourceType: "module" });
+  assert.ok(result.includes("pR as __cucDirectoryNativeRow"));
+  assert.ok(result.includes("YDn as __cucDirectoryProjects"));
+  assert.ok(result.includes("NOn as __cucDirectoryStateQuery"));
+  assert.ok(result.includes("LOn as __cucDirectoryUpdateState"));
+  assert.ok(result.includes("const current=q(De,{threadId:conversationId,hostId})"));
+  assert.ok(result.includes("cz as __cucStartupNavigate"));
+  assert.ok(result.includes(createHeaderFactorySource()));
+  const catalog = await fs.readFile(path.join(__dirname, "fixtures/codex-ide-catalog-26.1123.txt"), "utf8");
+  const ast = acorn.parse(catalog, { ecmaVersion: "latest", sourceType: "module" });
+  const initializer = ast.body.find(node => node.id?.name === "Hy");
+  const exported = ast.body.filter(node => node.type === "ExportNamedDeclaration").flatMap(node => node.specifiers).find(spec => spec.exported.name === "NOn");
+  const noop = () => {};
+  const context = { e: fn => fn, Q: {}, yd: {}, Fg: {}, Qp: () => ({ raw: true }), up: (_, select) => ({ select }), Vp: noop,
+    n1e: noop, K: noop, Qi: noop, Qg: noop, Xg: noop, Nbt: noop, $: noop, Ig: noop, Ry: noop, Ibt: (_, value) => value };
+  const queries = require("node:vm").runInNewContext(`var Vy,Vbt;${catalog.slice(initializer.start, initializer.end)};Hy();({raw:Vy,selected:${exported.local.name}})`, context);
+  const pins = require("../persistent-pin-state").createPersistentPinState();
+  for (const value of [null, { pins: [{ conversationId: "saved", hostId: "local" }] }]) {
+    const raw = { data: { value }, isPending: false, isError: false };
+    const get = atom => atom === queries.raw ? raw : atom.select(pins.key, { get });
+    assert.equal(get(queries.selected).data, value);
+    assert.equal(pins.read(raw.data).error, true, "the raw envelope must not reach the saved-pin decoder");
+  }
+  assert.throws(() => transformHeader(source.replace("View all ({total})", "Changed upstream")), /Unsupported/);
+});
+
 test("26.1120 reviewed header transforms with native bindings and rejects upstream edits", async () => {
   const source = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-26.1120.txt"), "utf8");
   const result = transformHeader(source);
@@ -268,6 +297,29 @@ test("corrupt backups and unrecognized patches cannot be overwritten", async t =
   await assert.rejects(f.manager.reconcile(false), /Invalid.*backup/);
   await fs.unlink(target.recordFile);
   await assert.rejects(f.manager.reconcile(true), /Unrecognized/);
+});
+
+test("unsupported catalog reports the installed version and update guidance without changing assets", async t => {
+  const f = await setup(t);
+  const catalog = f.mainSource.replace("Dy as _yn", "Dy as Changed");
+  await fs.writeFile(f.main, catalog);
+  for (const version of ["26.1007.21434", "26.1120.50957"]) {
+    f.extension.packageJSON.version = version;
+    const inspected = await f.manager.inspect(true);
+    assert.equal(inspected.state, "unsupported");
+    assert.equal(inspected.changed, false);
+    assert.ok(inspected.reason.includes(`Codex ${version}`));
+    assert.ok(inspected.reason.includes("internal structure"));
+    assert.ok(inspected.reason.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
+    assert.ok(inspected.reason.includes("Details: Unsupported IDE workspace catalog export."));
+    assert.deepEqual(await f.manager.reconcile(true), inspected);
+  }
+  const disabled = await f.manager.reconcile(false);
+  assert.equal(disabled.state, "unapplied");
+  assert.equal(disabled.reason, "Unsupported IDE workspace catalog export.");
+  assert.equal(await fs.readFile(f.main, "utf8"), catalog);
+  assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
+  await assert.rejects(fs.stat(path.join(f.root, "directory-backups")), /ENOENT/);
 });
 
 test("unsupported and ambiguous modules are read-only with clear status", async t => {
