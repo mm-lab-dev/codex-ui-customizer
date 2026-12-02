@@ -1,0 +1,101 @@
+name: Codex compatibility
+
+on:
+  schedule:
+    - cron: '23 22 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Codex version (latest = newest stable release)'
+        default: latest
+        type: string
+      force:
+        description: 'Recheck even when this VSIX and checker already passed'
+        default: false
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - '*.js'
+      - 'package*.json'
+      - 'scripts/check-codex-compatibility.cjs'
+      - '.github/workflows/codex-compatibility.yml'
+  pull_request:
+    paths:
+      - '*.js'
+      - 'package*.json'
+      - 'scripts/check-codex-compatibility.cjs'
+      - '.github/workflows/codex-compatibility.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codex-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: Check ${{ matrix.target }} package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [win32-x64, linux-x64, darwin-arm64]
+    env:
+      CODEX_COMPAT_TARGET: ${{ matrix.target }}
+      CODEX_COMPAT_VERSION: ${{ inputs.version || 'latest' }}
+      CODEX_COMPAT_FORCE: ${{ inputs.force || 'false' }}
+      npm_config_cache: ${{ github.workspace }}/.cache/npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install checker dependencies
+        env:
+          TMPDIR: ${{ github.workspace }}/.tmp
+          TMP: ${{ github.workspace }}/.tmp
+          TEMP: ${{ github.workspace }}/.tmp
+        run: |
+          mkdir -p .tmp
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Resolve current official Codex package
+        run: node scripts/check-codex-compatibility.cjs resolve
+      - uses: actions/cache/restore@v4
+        id: vsix
+        with:
+          path: .tmp/codex-compatibility/${{ matrix.target }}/package.vsix
+          key: codex-vsix-v1-${{ matrix.target }}-${{ hashFiles(format('.tmp/codex-compatibility/{0}/release.json', matrix.target)) }}
+      - name: Download and hash VSIX
+        run: node scripts/check-codex-compatibility.cjs download
+      - uses: actions/cache/save@v4
+        if: github.event_name != 'pull_request' && steps.vsix.outputs.cache-hit != 'true'
+        with:
+          path: .tmp/codex-compatibility/${{ matrix.target }}/package.vsix
+          key: codex-vsix-v1-${{ matrix.target }}-${{ hashFiles(format('.tmp/codex-compatibility/{0}/release.json', matrix.target)) }}
+      - uses: actions/cache/restore@v4
+        id: passed
+        with:
+          path: .cache/codex-compatibility/${{ matrix.target }}/passed.json
+          key: codex-check-v1-${{ matrix.target }}-${{ hashFiles(format('.tmp/codex-compatibility/{0}/input.json', matrix.target)) }}
+      - name: Check structure, generated code, idempotence and restoration
+        run: node scripts/check-codex-compatibility.cjs check
+      - uses: actions/cache/save@v4
+        if: success() && github.event_name != 'pull_request' && steps.passed.outputs.cache-hit != 'true'
+        with:
+          path: .cache/codex-compatibility/${{ matrix.target }}/passed.json
+          key: codex-check-v1-${{ matrix.target }}-${{ hashFiles(format('.tmp/codex-compatibility/{0}/input.json', matrix.target)) }}
+      - name: Publish summary
+        if: always()
+        run: |
+          report=".tmp/codex-compatibility/$CODEX_COMPAT_TARGET/report/summary.md"
+          if test -f "$report"; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-compatibility-${{ matrix.target }}
+          path: .tmp/codex-compatibility/${{ matrix.target }}/report/
+          if-no-files-found: warn
+          retention-days: 14

@@ -175,6 +175,9 @@ superseded by the final 0.6.6 package; use the final preparation results above.
 
 ## Before publishing
 
+- Review the separate **Codex compatibility** workflow against the latest
+  official VSIX packages; see [.github/COMPATIBILITY.md](.github/COMPATIBILITY.md).
+  A successful structural check does not replace the live UI checks below.
 - Install the VSIX manually, run Apply, wait for completion, then reload. Verify
   all/cwd, pin persistence, the open-chat pin, paste, and optional file opening.
 - In two windows using the same history, pin and unpin a chat in one window and
