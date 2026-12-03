@@ -2,7 +2,7 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex Customizer (Unofficial)",
   "description": "Customize OpenAI's official Codex extension for VS Code: filter chats by folder, pin conversations, style messages, paste plain text, and open files.",
-  "version": "0.6.6",
+  "version": "0.6.13",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -75,13 +75,13 @@
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "On startup, open the chat with the most recent activity in the current workspace (cwd), regardless of all/cwd or pins. Preserve restored chats and user input; leave a new chat when none matches. Works independently of directory filtering. Supports Codex 26.1120.50957 and 26.1123.91003. Run Apply, wait for completion, then reload."
+          "description": "On startup, open the chat with the most recent activity in the current workspace (cwd), regardless of all/cwd or pins. Preserve restored chats and user input; leave a new chat when none matches. Works independently of directory filtering. Supported Codex builds are listed in the README. Run Apply, wait for completion, then reload."
         },
         "codexUiCustomizer.directoryFilter.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Add all / cwd with a dark #173e76 selected background, inline folder labels, and saved pin controls. The home header shows scope controls; an open saved conversation shows its pin toggle instead, with scope controls inside history. List pins appear on hover or keyboard focus and stay visible when pinned. Run Apply and wait for completion before reloading. Supports Codex 26.1111.21308, 26.1120.50957 and 26.1123.91003."
+          "description": "Add all / cwd and saved pin controls. Some older Windows Codex builds use experimental controls in the history popup, with pins saved in the WebView profile. See the README for supported builds and feature scope. Run Apply, wait for completion, then reload."
         },
         "codexUiCustomizer.plainTextPaste.enabled": {
           "type": "boolean",

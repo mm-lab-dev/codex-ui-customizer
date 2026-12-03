@@ -13,6 +13,35 @@ const { transformHeader } = require("../directory-filter-header");
 const sourcePromise = fs.readFile(path.join(__dirname, "fixtures", "codex-directory-filter.txt"), "utf8");
 const headerPromise = fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header.txt"), "utf8");
 
+test("26.1123.92249 uses reviewed row identity, full thread state and selected pin values", async () => {
+  const source = await fs.readFile(path.join(__dirname, "fixtures/codex-ide-header-26.1123.92249.txt"), "utf8");
+  const result = transformHeader(source, { startupChat: true });
+  for (const fragment of ["pR as __cucDirectoryNativeRow", "tOn as __cucDirectoryProjects", "zOn as __cucDirectoryStateQuery",
+    "UOn as __cucDirectoryUpdateState", "rln as __cucDirectoryInitPins", "eln as __cucDirectoryPinHost",
+    "const current=K(Ae,{threadId:conversationId,hostId})", "const conversationId=ve(id)", "cz as __cucStartupNavigate"])
+    assert.ok(result.includes(fragment), fragment);
+  assert.ok(result.includes(createHeaderFactorySource()));
+  const catalog = await fs.readFile(path.join(__dirname, "fixtures/codex-ide-catalog-26.1123.92249.txt"), "utf8");
+  const ast = acorn.parse(catalog, { ecmaVersion: "latest", sourceType: "module" });
+  const initializer = ast.body.find(node => node.id?.name === "Xy");
+  const selector = ast.body.find(node => node.id?.name === "Obt");
+  const noop = () => {};
+  const context = { e: fn => fn, Q: {}, $o: {}, qg: {}, nm: () => ({ raw: true }), K: (_, select) => ({ select }), Hp: noop,
+    n1e: noop, W: noop, hi: noop, u_: noop, c_: noop, Tbt: noop, $: noop, Jg: noop, Ky: noop, kbt: (_, value) => value, Kn: noop };
+  const queries = require("node:vm").runInNewContext(`var Yy,Nbt;${catalog.slice(selector.start, selector.end)};${catalog.slice(initializer.start, initializer.end)};Xy();({raw:Yy,selected:Nbt})`, context);
+  const pins = require("../persistent-pin-state").createPersistentPinState();
+  const row = { conversationId: "saved", hostId: "local" };
+  for (const value of [null, pins.update(null, row, true), pins.update(null, row, false)]) {
+    const raw = { data: { value }, isPending: false, isError: false };
+    const get = atom => atom === queries.raw ? raw : atom.select(pins.key, { get });
+    assert.equal(get(queries.selected).data, value ?? undefined);
+    assert.equal(pins.read(raw.data).error, true);
+    assert.equal(pins.read(get(queries.selected).data).error, undefined);
+  }
+  assert.throws(() => transformHeader(source.replace("grt as q", "Changed as q")), /Unsupported/);
+  assert.throws(() => transformHeader(source.replace("View all ({total})", "Changed upstream")), /Unsupported/);
+});
+
 test("26.1123 adapter uses reviewed native row, full thread state and value-selecting pin query", async () => {
   const source = await fs.readFile(path.join(__dirname, "fixtures/codex-ide-header-26.1123.txt"), "utf8");
   const result = transformHeader(source, { startupChat: true });
@@ -147,13 +176,13 @@ test("26.1120 revision 9 upgrades the pin query binding and still restores origi
   assert.equal((await f.manager.reconcile(true)).state, "reload-pending");
   const updated = await fs.readFile(f.sidebar, "utf8");
   assert.ok(updated.includes("MDn as __cucDirectoryStateQuery"));
-  assert.ok(updated.includes("directory-filter:ide-header:v14"));
+  assert.ok(updated.includes("directory-filter:ide-header:v17"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), header);
 });
 
-test("26.1120 manager applies, is idempotent, restores exactly and rejects changed catalog exports", async t => {
+test("26.1120 manager applies, is idempotent, restores exactly and follows renamed catalog exports", async t => {
   const f = await setup(t);
   const header = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header-26.1120.txt"), "utf8");
   const catalog = await fs.readFile(path.join(__dirname, "fixtures", "codex-ide-catalog-26.1120.txt"), "utf8");
@@ -168,10 +197,13 @@ test("26.1120 manager applies, is idempotent, restores exactly and rejects chang
   assert.equal(await fs.readFile(f.sidebar, "utf8"), header);
   assert.equal(await fs.readFile(main, "utf8"), catalog);
   await fs.writeFile(main, catalog.replace("Vy as JEn", "Vy as Changed"));
-  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
-  assert.equal(await fs.readFile(f.sidebar, "utf8"), header);
+  assert.equal((await f.manager.reconcile(true)).state, "reload-pending");
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("Changed as __cucDirectoryProjects"));
+  await f.manager.reconcile(false);
   await fs.writeFile(main, catalog.replace("mbt as IDn", "mbt as Changed"));
-  assert.equal((await f.manager.reconcile(true)).state, "unsupported");
+  assert.equal((await f.manager.reconcile(true)).state, "reload-pending");
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("Changed as __cucDirectoryUpdateState"));
+  await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), header);
 });
 function runtime({ roots = ["C:\\src\\one"], storage = new Map(), blockedStorage = false, language = "ja", rows = [] } = {}) {
@@ -316,7 +348,7 @@ test("unsupported catalog reports the installed version and update guidance with
   }
   const disabled = await f.manager.reconcile(false);
   assert.equal(disabled.state, "unapplied");
-  assert.equal(disabled.reason, "Unsupported IDE workspace catalog export.");
+  assert.match(disabled.reason, /not installed/);
   assert.equal(await fs.readFile(f.main, "utf8"), catalog);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
   await assert.rejects(fs.stat(path.join(f.root, "directory-backups")), /ENOENT/);
@@ -382,7 +414,7 @@ test("Apply migrates an exact 0.5.0 sidebar patch to the IDE header; Remove rest
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   assert.equal((await f.manager.reconcile(true)).changed, true);
   assert.equal(await fs.readFile(f.main, "utf8"), f.mainSource);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v17"));
   assert.equal((await f.manager.inspect(true)).state, "applied");
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
@@ -408,9 +440,9 @@ test("0.5.1 headers upgrade to pins/toggle without losing the original and can r
   await fs.writeFile(f.sidebar, old);
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v17"));
   const record = JSON.parse(await fs.readFile(target.recordFile, "utf8"));
-  assert.equal(record.revision, 14);
+  assert.equal(record.revision, 17);
   assert.equal(record.source, f.source);
   assert.equal((await f.manager.reconcile(true)).changed, false);
   // Model interruption after the backup update but before asset replacement.
@@ -430,7 +462,7 @@ test("0.6.0 pin headers upgrade to selected/hover styling and preserve exact res
   await fs.writeFile(f.sidebar, old);
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v17"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
@@ -446,7 +478,7 @@ test("0.6.1 headers upgrade to CSS pin visibility and contextual history control
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v14"));
+  assert.ok(updated.includes("directory-filter:ide-header:v17"));
   assert.ok(updated.includes("function zt(props)"));
   assert.ok(!updated.includes("setHovered"));
   await f.manager.reconcile(false);
@@ -463,7 +495,7 @@ test("0.6.2 headers upgrade from volatile native pins to verified persistent IDE
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v14"));
+  assert.ok(updated.includes("directory-filter:ide-header:v17"));
   assert.ok(updated.includes("codex-ui-customizer.pins.v1"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
@@ -480,7 +512,7 @@ test("0.6.3 headers upgrade to dark scope/header pins and restore exactly", asyn
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v14"));
+  assert.ok(updated.includes("directory-filter:ide-header:v17"));
   assert.ok(updated.includes("__cucDirectoryCurrentSavedPin"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);
@@ -499,7 +531,7 @@ test("Apply installs the directory filter when the setting has never been config
   t.after(h.dispose);
   const result = await h.commands.get("codexUiCustomizer.apply")();
   assert.equal(result.directoryFilter.state, "reload-pending");
-  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v14"));
+  assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v17"));
 });
 
 test("0.6.4/0.6.5 headers upgrade to refetch-safe persistent header controls", async t => {
@@ -512,7 +544,7 @@ test("0.6.4/0.6.5 headers upgrade to refetch-safe persistent header controls", a
   assert.equal((await f.manager.inspect(true)).state, "outdated");
   await f.manager.reconcile(true);
   const updated = await fs.readFile(f.sidebar, "utf8");
-  assert.ok(updated.includes("directory-filter:ide-header:v14"));
+  assert.ok(updated.includes("directory-filter:ide-header:v17"));
   assert.ok(updated.includes("confirmedRow"));
   assert.equal((await f.manager.reconcile(true)).changed, false);
   await f.manager.reconcile(false);

@@ -114,15 +114,16 @@ test("hidden views wait for visibility; refreshed data and native restoration ta
 
 async function setup(t, latest = false) {
   const f = await fixture(t);
-  f.extension.packageJSON.version = latest ? "26.1123.91003" : "26.1120.50957";
+  const refreshed = latest === "26.1123.92249";
+  f.extension.packageJSON.version = refreshed ? "26.1123.92249" : latest ? "26.1123.91003" : "26.1120.50957";
   const assets = path.join(f.extension.extensionPath, "webview", "assets");
   await fs.mkdir(assets, { recursive: true });
-  const layout = latest ? "26.1123" : "26.1120";
+  const layout = latest === "26.1123.92249" ? latest : latest ? "26.1123" : "26.1120";
   const source = await fs.readFile(path.join(__dirname, `fixtures/codex-ide-header-${layout}.txt`), "utf8");
   const catalog = await fs.readFile(path.join(__dirname, `fixtures/codex-ide-catalog-${layout}.txt`), "utf8");
-  const catalogName = latest ? "app-initial-76cafbf16fdf.js" : "app-initial-31f2b6f9e90d.js";
-  const routerName = latest ? "app-initial-f3ea6b8585db.js" : "app-initial-2d8c15675835.js";
-  const routerSource = latest ? await fs.readFile(path.join(__dirname, "fixtures/codex-ide-router-26.1123.txt"), "utf8") : router;
+  const catalogName = refreshed ? "app-initial-81738e801dc1.js" : latest ? "app-initial-76cafbf16fdf.js" : "app-initial-31f2b6f9e90d.js";
+  const routerName = refreshed ? "app-initial-ce1e5cc3c1c4.js" : latest ? "app-initial-f3ea6b8585db.js" : "app-initial-2d8c15675835.js";
+  const routerSource = latest ? await fs.readFile(path.join(__dirname, `fixtures/codex-ide-router-${layout}.txt`), "utf8") : router;
   const header = path.join(assets, "header-reviewed.js");
   await fs.writeFile(header, source);
   await fs.writeFile(path.join(assets, catalogName), catalog);
@@ -134,8 +135,8 @@ async function setup(t, latest = false) {
   return { ...f, source, assets, header, manager, catalog, catalogName, routerName, routerSource };
 }
 
-for (const latest of [false, true]) {
-const layout = latest ? "26.1123" : "26.1120";
+for (const latest of [false, true, "26.1123.92249"]) {
+const layout = latest === "26.1123.92249" ? latest : latest ? "26.1123" : "26.1120";
 test(`${layout} header adapter supplies native unpinned rows, cwd and completed query state in both modes`, async t => {
   const f = await setup(t, latest);
   for (const directoryFilter of [false, true]) {
@@ -149,7 +150,8 @@ test(`${layout} header adapter supplies native unpinned rows, cwd and completed 
       Mt: value => value, __cucDirectoryOriginalPt: value => value,
       r: () => ({ useEffect: fn => fn() }), __cucStartupChat: { update: value => supplied.push(value) },
       d: () => ({ jsx: (component, props) => ({ component, props }) }), __cucStartupOriginalHeader: () => {} };
-    if (latest) Object.assign(scope, { $e: scope.p, ze: scope.k, ue: scope.te, Xe: scope.r, W: scope.d });
+    if (latest === "26.1123.92249") Object.assign(scope, { et: scope.p, Le: scope.k, ce: scope.te, We: scope.r, q: () => ({ c() {} }), J: scope.d });
+    else if (latest) Object.assign(scope, { $e: scope.p, ze: scope.k, ue: scope.te, Xe: scope.r, W: scope.d });
     const component = vm.runInNewContext(`(${patched.slice(wrapper.start, wrapper.end)})`, scope);
     component({});
     assert.equal(supplied[0].items, originalRows);
@@ -174,9 +176,9 @@ test(`${layout} shared header upgrades, toggles independently, is idempotent, an
   assert.equal(await fs.readFile(f.header, "utf8"), f.source);
 });
 
-test(`${layout} unknown router export is rejected before writing header or backups`, async t => {
+test(`${layout} changed router behavior is rejected before writing header or backups`, async t => {
   const f = await setup(t, latest);
-  await fs.writeFile(path.join(f.assets, f.routerName), f.routerSource.replace(latest ? "as cz" : "as DR", "as Changed"));
+  await fs.writeFile(path.join(f.assets, f.routerName), f.routerSource.replace("return e?", "return !e?"));
   const result = await f.manager.reconcile(false, true);
   assert.equal(result.state, "unsupported");
   assert.ok(result.reason.includes("startup-chat navigation hook"));
@@ -220,4 +222,54 @@ test("26.1123 changed exports and edited native headers are rejected without ove
   const edited = await fs.readFile(f.header, "utf8");
   await assert.rejects(f.manager.reconcile(false, false), /refusing to overwrite/);
   assert.equal(await fs.readFile(f.header, "utf8"), edited);
+});
+
+test("startup-only remains available when a supported header loses its pin setter export", async t => {
+  const f = await setup(t, "26.1123.92249");
+  await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog.replace("W$ as jJ,", ""));
+  assert.equal((await f.manager.reconcile(true, true)).state, "unsupported");
+  assert.equal((await f.manager.reconcile(false, true)).state, "reload-pending");
+  assert.equal((await f.manager.reconcile(false, true)).changed, false);
+  await f.manager.reconcile(false, false);
+  assert.equal(await fs.readFile(f.header, "utf8"), f.source);
+});
+
+test("26.1123.92249 rejects changed catalog exports and upstream edits before writes", async t => {
+  const f = await setup(t, "26.1123.92249");
+  for (const fragment of ["db as tOn", "gD as iln", "_D as rln", "vD as eln", "Nbt as zOn", "Ebt as UOn", "V_ as mPn"]) {
+    await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog.replace(fragment, "Missing as Changed"));
+    assert.equal((await f.manager.reconcile(true, true)).state, "unsupported", fragment);
+    assert.equal(await fs.readFile(f.header, "utf8"), f.source);
+    await assert.rejects(fs.access(path.join(f.root, "directory-backups")), { code: "ENOENT" });
+  }
+  await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog);
+  assert.throws(() => transformHeader(f.source.replace("View all ({total})", "Changed upstream"), { startupChat: true }), /Unsupported/);
+  await f.manager.reconcile(true, true);
+  await fs.appendFile(f.header, "\n// another edit");
+  const edited = await fs.readFile(f.header, "utf8");
+  await assert.rejects(f.manager.reconcile(false, false), /refusing to overwrite/);
+  assert.equal(await fs.readFile(f.header, "utf8"), edited);
+});
+
+test("the faulty revision-15 React binding upgrades from its verified backup and restores exactly", async t => {
+  const f = await setup(t, "26.1123.92249");
+  const current = transformHeader(f.source, { startupChat: true });
+  const marker = current.indexOf("/* codex-ui-customizer:directory-filter:ide-header:v17 */");
+  assert.ok(marker > 0);
+  const faulty = current.slice(0, marker) + current.slice(marker).replaceAll("We()", "q()").replace("ide-header:v17", "ide-header:v15");
+  assert.ok(faulty.includes("q().useEffect"));
+  const target = await f.manager.target();
+  const hash = value => require("node:crypto").createHash("sha256").update(value).digest("hex");
+  await fs.mkdir(target.directory, { recursive: true });
+  await fs.writeFile(target.recordFile, JSON.stringify({ file: target.file, source: f.source, hash: hash(f.source), patchedHash: hash(faulty), revision: "15-startup-v1-true" }));
+  await fs.writeFile(f.header, faulty);
+  assert.equal((await f.manager.inspect(true, true)).state, "outdated");
+  assert.equal((await f.manager.reconcile(true, true)).state, "reload-pending");
+  const fixed = await fs.readFile(f.header, "utf8");
+  assert.ok(fixed.includes("We().useEffect"));
+  assert.ok(fixed.includes("We().useMemo"));
+  assert.equal(fixed.includes("q().useEffect"), false);
+  assert.equal((await f.manager.reconcile(true, true)).changed, false);
+  await f.manager.reconcile(false, false);
+  assert.equal(await fs.readFile(f.header, "utf8"), f.source);
 });

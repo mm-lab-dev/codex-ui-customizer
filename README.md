@@ -10,10 +10,11 @@ Customize OpenAI's official Codex extension for VS Code. Keep conversations orga
 
 - **all / cwd:** show every loaded conversation or only chats from the current workspace folders. `cwd` is selected initially.
 - **Pins:** hover a row to pin it. Pinned chats stay at the top of the selected scope; the open-chat header also offers pin/unpin. Use **… → Unpin all chats** to the left of **all / cwd** in the home header or conversation history to clear saved pins after confirmation, including chats outside the current filter or search. Chats are retained.
-- **Saved state:** pins persist through Codex's IDE storage. In all, folder labels and full-path tooltips help identify each chat.
 - **Startup chat (optional):** automatically open the most recently active chat from the current workspace when Codex starts. This is off by default.
 
-Filtering works on history loaded by Codex; it does not fetch additional older chats. Both the home preview and searchable history follow the selected scope.
+Filtering works on history loaded by Codex; it does not fetch additional older chats. On builds with header controls, both the home preview and searchable history follow the selected scope.
+
+On the older Windows builds listed under [Compatibility and support](#compatibility-and-support), filtering and pins are available in the history popup. Pins stay in place and are saved in the WebView profile.
 
 ## Improve everyday editing
 
@@ -77,7 +78,7 @@ Run **Codex Customizer: Apply**, wait for completion, then reload the window.
 - Keep a chat that Codex has already restored. Explicitly opened panels, drafts, and your clicks or typing take priority over automatic opening.
 - Choose once during startup. New activity in the list does not switch away from the chat you are reading. If startup data is unavailable for 30 seconds, skip automatic opening.
 
-Startup chat opening supports **Codex 26.1120.50957** and **26.1123.91003**. To turn it off, set the option to `false`, run **Apply**, and reload. **Remove** also disables the installed startup behavior.
+Startup chat opening supports **Codex 26.1120.50957**, **26.1123.91003 / 26.1123.92249**, and the older Windows builds listed under [Compatibility and support](#compatibility-and-support). To turn it off, set the option to `false`, run **Apply**, and reload. **Remove** also disables the installed startup behavior.
 
 ## Restore and troubleshoot
 
@@ -101,10 +102,14 @@ If Apply or Remove reports that another operation is still holding a lock, wait 
 
 ## Compatibility and support
 
-Folder filtering and pins support **Codex 26.1111.21308**, **26.1120.50957** and **26.1123.91003**. Startup chat opening supports **26.1120.50957** and **26.1123.91003**. Other builds may be unsupported; compatibility is checked against Codex's internal structure.
+| Codex version | Folder filtering and pins | Startup chat |
+| --- | --- | --- |
+| 26.1111.21308 | Header and history | — |
+| 26.1120.50957, 26.1123.91003, 26.1123.92249 | Header and history | Supported |
+| Windows 26.1007.21434, 26.1021.22027, 26.1106.51428, 26.1117.31558, 26.1117.41037 | History popup only (experimental) | Supported |
 
-If a feature reports that its structure is unsupported, check for updates to both Codex Customizer and Codex on the affected extension host, run **Apply**, and reload after completion. If both are already up to date, report the compatibility issue with the installed versions. **Show Target and Status** shows the installed version and the reason a feature could not be applied. Missing files, backup problems, and conflicting edits have separate messages.
+- **Unsupported version** — Compatibility depends on Codex's internal structure. Check both extensions for updates, then run **Apply** and reload. Use **Show Target and Status** to see why a feature could not be applied.
+- **Remote-SSH** — Settings and pins are stored on the SSH host. Operation was reported on 26.1123.91003 after an extension host restart. If a reinstall still shows the previous behavior, run **Developer: Restart Extension Host**, then **Apply**.
+- **Report an issue** — Include both extension versions, the host type, and status output. Omit conversation content and credentials. [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues)
 
-For Remote-SSH, settings and saved pins belong to the SSH host. A user confirmed operation with Codex 26.1123.91003 after restarting the extension host; broader Remote-SSH testing is still limited. If reinstalling the same Customizer version leaves old behavior active, run **Developer: Restart Extension Host** in the connected window, then **Apply** again. This extension adds no telemetry or external services and does not read authentication tokens or conversation messages.
-
-Report issues with versions, host type, and status output at [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues). Exclude conversation contents and credentials.
+Customizer adds no telemetry or external services and does not read authentication tokens or conversation messages.

@@ -2,7 +2,7 @@
 
 // Serialized into the reviewed IDE header. Only native conversation metadata is
 // used; no messages are read or sent. Each WebView gets one startup attempt.
-function createStartupChat(document, window) {
+function createStartupChat(document, window, idField = "conversationId") {
   const normalize = value => {
     if (typeof value !== "string" || !value.trim()) return null;
     let path = value.replace(/\\/g, "/");
@@ -16,7 +16,7 @@ function createStartupChat(document, window) {
     let selected = null, newest = -Infinity;
     for (const item of items ?? []) {
       const row = item.conversation, cwd = normalize(row?.cwd);
-      if (item.kind !== "local" || !row?.conversationId || row.hostId !== "local" || !cwd ||
+      if (item.kind !== "local" || !row?.[idField] || row.hostId !== "local" || !cwd ||
           !roots.some(root => cwd === root || cwd.startsWith(root === "/" ? root : root + "/"))) continue;
       const recent = row.recencyAt ?? row.updatedAt;
       const at = Number.isFinite(recent) ? recent : Number.isFinite(row.createdAt) ? row.createdAt : 0;
@@ -57,7 +57,7 @@ function createStartupChat(document, window) {
       const row = latest(context.items, context.projects);
       stop();
       if (row) {
-        try { context.navigate("/local/" + encodeURIComponent(row.conversationId), { replace: true }); }
+        try { context.navigate("/local/" + encodeURIComponent(row[idField]), { replace: true }); }
         catch { window.console?.warn("Codex Customizer: could not open the startup chat."); }
       }
     }, 250);

@@ -77,7 +77,7 @@ async function fileHash(file) {
 }
 
 async function checkerHash() {
-  const files = (await fs.readdir(ROOT)).filter(file => file.endsWith(".js") || ["package.json", "package-lock.json"].includes(file));
+  const files = (await fs.readdir(ROOT)).filter(file => file.endsWith(".js") || ["package.json", "package-lock.json", "structural-profiles.json"].includes(file));
   files.push("scripts/check-codex-compatibility.cjs");
   const digest = createHash("sha256");
   for (const file of files.sort()) { digest.update(file); digest.update(await fs.readFile(path.join(ROOT, file))); }
@@ -208,7 +208,7 @@ async function verifyGenerated(extensionRoot, metadata, startup) {
   const { DirectoryFilterManager } = require("../directory-filter");
   const manager = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: extensionRoot, packageJSON: metadata }) });
   // Only resolve paths; never use this manager's default backup location.
-  const target = await manager.target();
+  const target = await manager.target({ validateCatalog: false });
   const source = await fs.readFile(target.file, "utf8");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const modules = new Map();

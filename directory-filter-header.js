@@ -7,6 +7,7 @@ const { createConversationPins } = require("./conversation-pins");
 const { createPersistentPinState } = require("./persistent-pin-state");
 const { createPinRefresh } = require("./pin-refresh");
 const { createStartupChat } = require("./startup-chat");
+const { discoverHeader, reviewedCatalog, reviewedHeader, visit } = require("./directory-filter-structure");
 
 // Injected into the IDE header module, where both the home preview and the
 // searchable history popover obtain their merged conversation list.
@@ -99,14 +100,33 @@ function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, l
   return { Controls, Toolbar, useMerged, useFolderSuffix, Empty };
 }
 
-function transformHeader(source, { directoryFilter = true, startupChat = false } = {}) {
+function transformHeader(source, options = {}) {
+  if (options.catalogAdapter?.structural) return transformReviewedHeader(source, options, discoverHeader(source, options.catalogAdapter));
+  try { return transformReviewedHeader(source, options); }
+  catch (error) {
+    if (!error.message.startsWith("Unsupported")) throw error;
+    // The fallback proves the whole reviewed graph before producing edits.
+    return transformReviewedHeader(source, options, discoverHeader(source, options.catalogAdapter));
+  }
+}
+
+function transformReviewedHeader(source, { directoryFilter = true, startupChat = false, navigationExport, catalogAdapter } = {}, adapter) {
   if (source.includes("__cucDirectory") || source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized directory-filter header patch.");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const functions = new Map(ast.body.filter(node => node.type === "FunctionDeclaration").map(node => [node.id.name, node]));
-  const latest = source.includes("e1t as De");
-  const modern = latest || source.includes("Q1t as De");
-  const names = modern ? { Pt: "Mt", pt: "dt", zt: "Rt", Zt: "Zt", Wt: "Wt", Ft: "Nt", _t: "ht" } : {};
-  const hashes = latest ? {
+  const refreshed = source.includes("t1t as Ae");
+  const latest = refreshed || source.includes("e1t as De");
+  const modern = Boolean(adapter) || latest || source.includes("Q1t as De");
+  const names = adapter ? Object.fromEntries(Object.entries(adapter.functions).map(([role, node]) => [role, node.id.name])) : modern ? { Pt: "Mt", pt: "dt", zt: "Rt", Zt: "Zt", Wt: "Wt", Ft: "Nt", _t: "ht" } : {};
+  const hashes = refreshed ? {
+    Pt: "b76d3bda8f18aae34404a333c1163bc33f2b39687ec367397125d8eee2222f71",
+    pt: "0e304ba255ca5cea6328237983b4327498b279f77f73a67a709ccab8ac44390b",
+    zt: "bcbfb674bc7dd5257b801a81bd009e33b5cdbd6ef0b683ef09bbdb337dd56264",
+    Zt: "76be548bc905df70ca4a4b0d09f86349babba99d0993bb9fba2d09fc2d98134a",
+    Wt: "8db4ec118959af97c9517f42c0944d3c5d7856d74c32917100909c78b3006283",
+    Ft: "904c707088dddd07b5944c60f397ab62238f572b5953d2309de6e947b7ece0cc",
+    _t: "51df2f317479af04f4ae84f65c996ce8bfb2ef760448ff46ca04136fbaeaf6d1",
+  } : latest ? {
     Pt: "f82928b7e9982c2426a77bbf6d339ac11550bb4f2f9182cd4488ec35bd312a8e",
     pt: "4387ab59f4236254d9e1cf6a8688040be1772a68ba6eae238db139c35c91f775",
     zt: "67942adeb0a62998603849c5e47f0b1bd83e2c53f019147d5ecb54d1a39eccbe",
@@ -133,31 +153,51 @@ function transformHeader(source, { directoryFilter = true, startupChat = false }
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const node = functions.get(names[name] ?? name);
-    if (!node || hash(source.slice(node.start, node.end)) !== expected) throw Error(`Unsupported IDE directory-filter adapter: ${name}.`);
+    if (!node || !adapter && hash(source.slice(node.start, node.end)) !== expected) throw Error(`Unsupported IDE directory-filter adapter: ${name}.`);
+  }
+  if (!adapter && modern) {
+    const id = refreshed ? "26.1123.92249" : latest ? "26.1123" : "26.1120";
+    const profile = reviewedHeader(id), graph = discoverHeader(source, catalogAdapter ?? reviewedCatalog(id));
+    if (Object.entries(profile.bindings).some(([role, name]) => graph.bindings[role] !== name) || graph.query !== profile.query)
+      throw Error("Unsupported exact IDE header bindings; structural adapter required.");
   }
   const imports = ast.body.filter(node => node.type === "ImportDeclaration");
-  const main = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (latest ? "pR" : modern ? "NR" : "SF") && spec.local.name === (latest ? "F" : modern ? "we" : "De")));
-  const react = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (latest ? "grt" : modern ? "Ant" : "Mtt") && spec.local.name === (latest ? "Xe" : modern ? "r" : "c")));
-  const summary = imports.find(node => node.specifiers.some(spec => spec.imported?.name === (latest ? "e1t" : modern ? "DQt" : "$Zt") && spec.local.name === (latest ? "De" : "j")));
+  const main = adapter?.main ?? imports.find(node => node.specifiers.some(spec => spec.imported?.name === (latest ? "pR" : modern ? "NR" : "SF") && spec.local.name === (refreshed ? "te" : latest ? "F" : modern ? "we" : "De")));
+  const react = adapter?.react ?? imports.find(node => node.specifiers.some(spec => spec.imported?.name === (refreshed ? "_rt" : latest ? "grt" : modern ? "Ant" : "Mtt") && spec.local.name === (refreshed ? "We" : latest ? "Xe" : modern ? "r" : "c")));
+  const summary = adapter || imports.find(node => node.specifiers.some(spec => spec.imported?.name === (refreshed ? "t1t" : latest ? "e1t" : modern ? "DQt" : "$Zt") && spec.local.name === (refreshed ? "Ae" : latest ? "De" : "j")));
   if (!main || !react || !summary || !/^\.\/app-initial-[\w-]+\.js$/.test(main.source.value)) throw Error("Unsupported IDE directory-filter imports.");
-  if (!directoryFilter) return startupChat ? addStartupChat(source, modern, main, react, latest) : source;
+  if (!directoryFilter) return startupChat ? addStartupChat(source, modern, main, react, latest, refreshed, adapter, navigationExport) : source;
   // Existing imports remain intact; only the row binding is renamed. Projects
   // are obtained from the same per-window native catalog as the IDE header.
-  const rowExport = latest ? "pR" : modern ? "NR" : "SF", rowLocal = latest ? "F" : modern ? "we" : "De";
-  const changes = [[main.start, main.end, source.slice(main.start, main.end).replace(`${rowExport} as ${rowLocal}`, `${rowExport} as __cucDirectoryNativeRow`)]];
+  const rowLocal = adapter?.bindings.De ?? (refreshed ? "te" : latest ? "F" : modern ? "we" : "De");
+  const rowImport = main.specifiers.find(spec => spec.local.name === rowLocal);
+  const changes = [[rowImport.start, rowImport.end, `${rowImport.imported.name} as __cucDirectoryNativeRow`]];
   for (const name of ["Pt", "Zt", "pt", "Wt", "_t", "zt"]) {
     const node = functions.get(names[name] ?? name);
     let body = source.slice(node.start, node.end);
-    if (!["Wt", "_t"].includes(name)) body = body.replace(`function ${names[name] ?? name}(`, `function __cucDirectoryOriginal${name}(`);
-    if (name === "_t") body = body.replace("{return", "{if(e.__cucPinned)return!0;return");
-    if (name === "pt") body = body.replace("conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,", "conversationId:e.conversation.conversationId,hostId:e.conversation.hostId,__cucDirectorySummary:e.conversation,");
-    if (name === "Wt") body = body.replace("conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,", "conversationId:n.conversation.conversationId,hostId:n.conversation.hostId,__cucDirectorySummary:n.conversation,");
+    const edits = [];
+    if (!["Wt", "_t"].includes(name)) edits.push([node.id.start, node.id.end, `__cucDirectoryOriginal${name}`]);
+    if (name === "_t") edits.push([node.body.start + 1, node.body.start + 1, `if(${node.params[0].name}.__cucPinned)return!0;`]);
+    if (["pt", "Wt"].includes(name)) {
+      const rows = [];
+      visit(node, item => {
+        if (item.type !== "ObjectExpression") return;
+        const id = item.properties.find(p => p.key?.name === "conversationId"), host = item.properties.find(p => p.key?.name === "hostId");
+        const row = id?.value?.object;
+        if (id?.value?.type === "MemberExpression" && id.value.property.name === "conversationId" && row?.type === "MemberExpression" && row.property.name === "conversation" &&
+            host?.value?.type === "MemberExpression" && host.value.property.name === "hostId" && source.slice(host.value.object.start, host.value.object.end) === source.slice(row.start, row.end)) rows.push({ row, host });
+      });
+      if (rows.length !== 1) throw Error("Unsupported IDE native row metadata structure.");
+      const { row, host } = rows[0];
+      edits.push([host.end, host.end, `,__cucDirectorySummary:${source.slice(row.start, row.end)}`]);
+    }
+    for (const [start, end, value] of edits.sort((a, b) => b[0] - a[0])) body = body.slice(0, start - node.start) + value + body.slice(end - node.start);
     changes.push([node.start, node.end, body]);
   }
   let result = source;
   for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
   let injected = `
-/* codex-ui-customizer:directory-filter:ide-header:v14 */
+/* codex-ui-customizer:directory-filter:ide-header:v17 */
 import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
 var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins,__cucDirectoryPinRefresh;
 function __cucDirectoryNoPinRefresh(){return ()=>{}}
@@ -240,14 +280,25 @@ function De({__cucDirectorySummary:row,...props}){
   if (modern) {
     // Rename only the adapter template. Serialized factories have independent
     // lexical scopes and must never be rewritten with minified native names.
-    const bindings = latest ? { Pt: "Mt", pt: "dt", zt: "Rt", De: "F", c: "Xe", y: "W", w: "Fe", Fe: "o", g: "ze", C: "q", d: "$e", n: "et", F: "le", qe: "a", j: "De",
+    const bindings = adapter ? { ...adapter.bindings, _yn: adapter.exports.projects, ben: adapter.exports.pins, LCt: adapter.exports.set, ICt: adapter.exports.init,
+      gen: adapter.exports.host, FTn: adapter.exports.bridge, nbn: adapter.exports.state, obn: adapter.exports.update, Pwn: adapter.exports.rpc } : refreshed ? { Pt: "Mt", pt: "dt", zt: "Rt", De: "te", c: "We", y: "J", w: "Fe", Fe: "M", g: "Le", C: "K", d: "et", n: "tt", F: "ve", qe: "ee", j: "Ae",
+      _yn: "tOn", ben: "iln", LCt: "jJ", ICt: "rln", gen: "eln", FTn: "vFn", nbn: "zOn", obn: "UOn", Pwn: "mPn" } : latest ? { Pt: "Mt", pt: "dt", zt: "Rt", De: "F", c: "Xe", y: "W", w: "Fe", Fe: "o", g: "ze", C: "q", d: "$e", n: "et", F: "le", qe: "a", j: "De",
       _yn: "YDn", ben: "eln", LCt: "jJ", ICt: "$cn", gen: "Xcn", FTn: "fFn", nbn: "NOn", obn: "LOn", Pwn: "cPn" } : { Pt: "Mt", pt: "dt", zt: "Rt", De: "we", c: "r", y: "d", w: "x", Fe: "q", g: "k", C: "S", d: "p", n: "s", F: "N", qe: "be",
       _yn: "JEn", ben: "ncn", LCt: "FJ", ICt: "tcn", gen: "Qsn", FTn: "fPn", nbn: "MDn", obn: "IDn", Pwn: "cNn" };
+    let nativeAliases = "";
+    if (adapter) {
+      const roles = ["c", "y", "w", "Fe", "g", "C", "d", "n", "F", "qe", "j"];
+      // Live getters avoid capturing native variables that have a common name
+      // such as scope/location/props inside one of our injected functions.
+      nativeAliases = `\nvar __cucDirectoryNativeBindings={${roles.map(role => `get ${role}(){return ${bindings[role]}}`).join(",")}};\n`;
+      for (const role of roles) bindings[role] = `__cucDirectoryNativeBindings.${role}`;
+    }
     const edits = [];
     for (const token of acorn.tokenizer(injected, { ecmaVersion: "latest", sourceType: "module" })) {
-      if (token.type.label === "name" && bindings[token.value]) edits.push([token.start, token.end, bindings[token.value]]);
+      if (token.type.label === "name" && Object.hasOwn(bindings, token.value)) edits.push([token.start, token.end, bindings[token.value]]);
     }
     for (const [start, end, replacement] of edits.reverse()) injected = injected.slice(0, start) + replacement + injected.slice(end);
+    injected = nativeAliases + injected;
   }
   injected = injected.replace("__CUC_PERSIST_FACTORY__", createPersistentPinState.toString())
     .replace("__CUC_REFRESH_FACTORY__", createPinRefresh.toString())
@@ -255,31 +306,39 @@ function De({__cucDirectorySummary:row,...props}){
     .replace("__CUC_SCOPE_FACTORY__", createHeaderDirectoryFilter.toString());
   result += injected;
   acorn.parse(result, { ecmaVersion: "latest", sourceType: "module" });
-  return startupChat ? addStartupChat(result, modern, main, react, latest) : result;
+  return startupChat ? addStartupChat(result, modern, main, react, latest, refreshed, adapter, navigationExport) : result;
 }
 
-function addStartupChat(source, modern, main, react, latest) {
+function addStartupChat(source, modern, main, react, latest, refreshed, adapter, navigationExport) {
   // The additional router/query bindings have been reviewed for this layout.
   if (!modern) throw Error("Unsupported IDE startup-chat adapter.");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
-  const header = ast.body.find(node => node.type === "FunctionDeclaration" && node.id.name === "Zt");
-  if (!header || !source.includes(latest ? "Ea as ue" : "Ta as te")) throw Error("Unsupported IDE startup-chat header/query.");
-  const original = source.slice(header.start, header.end).replace("function Zt(", "function __cucStartupOriginalHeader(");
+  const headerName = adapter?.bindings.Zt ?? "Zt";
+  const header = ast.body.find(node => node.type === "FunctionDeclaration" && node.id.name === headerName);
+  if (!header || !adapter && !source.includes(refreshed ? "Ea as ce" : latest ? "Ea as ue" : "Ta as te")) throw Error("Unsupported IDE startup-chat header/query.");
+  const original = source.slice(header.start, header.id.start) + "__cucStartupOriginalHeader" + source.slice(header.id.end, header.end);
   let result = source.slice(0, header.start) + original + source.slice(header.end);
+  const originalItems = ast.body.some(node => node.type === "FunctionDeclaration" && node.id.name === "__cucDirectoryOriginalPt");
+  if (adapter) result += `\nvar __cucStartupNative={get location(){return ${adapter.bindings.d}},get projects(){return ${adapter.bindings.g}},get query(){return ${adapter.query}},get react(){return ${adapter.bindings.c}},get jsx(){return ${adapter.bindings.y}},get items(){return ${originalItems ? "__cucDirectoryOriginalPt" : adapter.bindings.Pt}}};\n`;
   result += `
 /* codex-ui-customizer:directory-filter:startup-chat:v1 */
-import{${latest ? "cz" : "DR"} as __cucStartupNavigate}from ${JSON.stringify(react.source.value)};
-import{${latest ? "YDn" : "JEn"} as __cucStartupProjects}from ${JSON.stringify(main.source.value)};
-var __cucStartupChat=(${createStartupChat.toString()})(document,window);
-function Zt(props){
- const location=${latest ? "$e" : "p"}(),navigate=__cucStartupNavigate(),projects=${latest ? "ze" : "k"}(__cucStartupProjects),query=${latest ? "ue" : "te"}();
- const items=${source.includes("function __cucDirectoryOriginalPt(") ? "__cucDirectoryOriginalPt" : "Mt"}(query.data??[]);
- ${latest ? "Xe" : "r"}().useEffect(()=>{__cucStartupChat.update({location,navigate,projects,query,items})},[location,navigate,projects,query.data,query.isSuccess,query.isFetching,query.isError,items]);
- return ${latest ? "W" : "d"}().jsx(__cucStartupOriginalHeader,props);
+import{${navigationExport ?? adapter?.navigation ?? (latest ? "cz" : "DR")} as __cucStartupNavigate}from ${JSON.stringify(react.source.value)};
+import{${adapter?.exports.projects ?? (refreshed ? "tOn" : latest ? "YDn" : "JEn")} as __cucStartupProjects}from ${JSON.stringify(main.source.value)};
+var __cucStartupChat=(${createStartupChat.toString()})(document,window${adapter?.itemsId ? `,${JSON.stringify(adapter.itemsId)}` : ""});
+function ${headerName}(props){
+ const location=${adapter ? "__cucStartupNative.location" : refreshed ? "et" : latest ? "$e" : "p"}(),navigate=__cucStartupNavigate(),projects=${adapter ? "__cucStartupNative.projects" : refreshed ? "Le" : latest ? "ze" : "k"}(__cucStartupProjects),query=${adapter ? "__cucStartupNative.query" : refreshed ? "ce" : latest ? "ue" : "te"}();
+ const items=${adapter ? "__cucStartupNative.items" : originalItems ? "__cucDirectoryOriginalPt" : "Mt"}(${adapter?.itemsId ? "undefined,query.data??[],null" : "query.data??[]"});
+ ${adapter ? "__cucStartupNative.react" : refreshed ? "We" : latest ? "Xe" : "r"}().useEffect(()=>{__cucStartupChat.update({location,navigate,projects,query,items})},[location,navigate,projects,query.data,query.isSuccess,query.isFetching,query.isError,items]);
+ return ${adapter ? "__cucStartupNative.jsx" : refreshed ? "J" : latest ? "W" : "d"}().jsx(__cucStartupOriginalHeader,props);
 }
 `;
   acorn.parse(result, { ecmaVersion: "latest", sourceType: "module" });
   return result;
 }
 
-module.exports = { createHeaderDirectoryFilter, transformHeader };
+function transformStartupHeader(source, adapter, navigationExport) {
+  if (source.includes("__cucStartup") || source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized startup-chat header patch.");
+  return addStartupChat(source, true, adapter.main, adapter.react, false, false, adapter, navigationExport);
+}
+
+module.exports = { createHeaderDirectoryFilter, transformHeader, transformStartupHeader };

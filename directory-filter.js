@@ -8,7 +8,11 @@ const path = require("node:path");
 const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
 const acorn = require("acorn");
-const { transformHeader } = require("./directory-filter-header");
+const { transformHeader, transformStartupHeader } = require("./directory-filter-header");
+const { discoverCatalog, discoverHeader, discoverNavigation, reviewedCatalog } = require("./directory-filter-structure");
+const { discoverHistoricalHeader, discoverStartupHeader, discoverStartupProjects, validateHistoricalStartupModule } = require("./startup-chat-structure");
+const { transformHistoricalHistory } = require("./historical-history-header");
+const { discoverMixedHistory, mixedProjects, validateMixedModule } = require("./mixed-history-structure");
 
 // Serialized into Codex's existing module. No conversation text or filesystem
 // access is needed: the adapter supplies the native workspace and row metadata.
@@ -153,7 +157,7 @@ class DirectoryFilterManager {
   constructor({ getExtension, storageRoot = path.join(os.homedir(), ".codex", "codex-ui-customizer", "directory-filter") }) {
     Object.assign(this, { getExtension, storageRoot });
   }
-  async legacyTarget() {
+  async webviewEntry() {
     const extension = this.getExtension();
     if (!extension) throw new Error("Unsupported directory filter: Codex is not installed.");
     const root = await fs.realpath(path.join(extension.extensionPath, "webview"));
@@ -162,7 +166,10 @@ class DirectoryFilterManager {
     if (scripts.length !== 1 || !/^\.\/assets\/[\w.-]+\.js$/.test(scripts[0][1]) || /<base\b/i.test(html)) throw new Error("Unsupported directory-filter module entry.");
     const entry = await fs.realpath(path.resolve(root, scripts[0][1]));
     if (!within(root, entry)) throw new Error("Unsupported directory-filter entry path.");
-    const entrySource = await fs.readFile(entry, "utf8");
+    return { root, source: await fs.readFile(entry, "utf8") };
+  }
+  async legacyTarget() {
+    const { root, source: entrySource } = await this.webviewEntry();
     const files = [];
     for (const name of await fs.readdir(path.join(root, "assets"))) {
       if (!/^app-initial-[\w-]+\.js$/.test(name) || !entrySource.includes(`./${name}`)) continue;
@@ -175,26 +182,131 @@ class DirectoryFilterManager {
     const file = files[0], directory = path.join(this.storageRoot, digest(file));
     return { file, directory, recordFile: path.join(directory, "original.json") };
   }
-  async target() {
-    const legacy = await this.legacyTarget();
+  async target({ validateCatalog = true } = {}) {
+    let legacy;
+    try { legacy = await this.legacyTarget(); }
+    catch (error) {
+      if (error.message !== "Unsupported directory-filter sidebar: expected one known module.") throw error;
+      const split = await this.splitHistoryTarget();
+      if (split) return split;
+      throw error;
+    }
     const assets = path.dirname(legacy.file), main = await fs.readFile(legacy.file, "utf8");
-    const latest = main.includes("rb=J(Q,({get:e})=>By(e,yd.LOCAL_PROJECTS)??{})");
-    const modern = main.includes("Vy=K(Q,({get:e})=>Ey(e,rm.LOCAL_PROJECTS)??{})");
-    if (latest ? !main.includes("rb as YDn") : modern ? !main.includes("Vy as JEn") : !main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
-    if (!(latest ? ["U$ as jJ", "oD as eln", "sD as $cn", "cD as Xcn"] : modern ? ["G$ as FJ", "YE as ncn", "XE as tcn", "ZE as Qsn"] : ["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
-    // Use the value-selecting query (xbt), not the raw {value} query (Dy).
-    if (!(latest ? ["Yg as fFn", "Vbt as NOn", "Pbt as LOn", "j_ as cPn"] : modern ? ["zg as fPn", "xbt as MDn", "mbt as IDn", "y_ as cNn"] : ["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
     const candidates = [];
+    const catalogPath = `./${path.basename(legacy.file)}`;
     for (const name of await fs.readdir(assets)) {
       if (!/^header-[\w-]+\.js$/.test(name) || !main.includes(`./${name}`)) continue;
       const file = await fs.realpath(path.join(assets, name));
       if (!within(assets, file) || !(await fs.stat(file)).isFile()) throw Error("Unsupported IDE header asset path.");
       const source = await fs.readFile(file, "utf8");
-      if (source.includes("header.recentTasks.seeAll") && source.includes("recent-tasks-search") && source.includes(`./${path.basename(legacy.file)}`)) candidates.push(file);
+      if (source.includes("header.recentTasks.seeAll") && source.includes("recent-tasks-search") && source.includes(catalogPath)) candidates.push(file);
     }
     if (candidates.length !== 1) throw Error("Unsupported IDE directory filter: expected one referenced history header.");
     const file = candidates[0], directory = path.join(this.storageRoot, digest(file));
-    return { file, directory, recordFile: path.join(directory, "original.json") };
+    const target = { file, directory, recordFile: path.join(directory, "original.json"), catalogPath };
+    return validateCatalog ? { ...target, catalogAdapter: this.catalogAdapter(main) } : target;
+  }
+  async splitHistoryTarget() {
+    const { root, source } = await this.webviewEntry();
+    const assets = path.join(root, "assets");
+    const references = (text, prefix) => [...new Set([...text.matchAll(new RegExp(`\\./${prefix}-[\\w-]+\\.js`, "g"))].map(match => match[0]))];
+    const load = ref => this.readStartupModule({ file: path.join(assets, "index.js") }, ref);
+    const main = references(source, "app-main");
+    if (main.length !== 1) return null;
+    const runtime = references(await load(main[0]), "app-runtime");
+    if (runtime.length !== 1) return null;
+    const bundle = await load(runtime[0]);
+    const catalogs = references(bundle, "thread-context-inputs");
+    if (catalogs.length !== 1) return null;
+    const headers = [];
+    for (const ref of references(bundle, "header")) {
+      const header = await load(ref);
+      if (header.includes("header.recentTasks.seeAll") && header.includes("recent-tasks-search") && header.includes("cloudtasksQuery")) headers.push(ref);
+    }
+    if (headers.length !== 1) return null;
+    const file = await fs.realpath(path.resolve(assets, headers[0]));
+    const directory = path.join(this.storageRoot, digest(file));
+    return { file, directory, recordFile: path.join(directory, "original.json"), catalogPath: catalogs[0], splitHistory: true };
+  }
+  catalogAdapter(main) {
+    const refreshed = main.includes("db=q(Q,({get:e})=>Jy(e,$o.LOCAL_PROJECTS)??{})");
+    const latest = main.includes("rb=J(Q,({get:e})=>By(e,yd.LOCAL_PROJECTS)??{})");
+    const modern = main.includes("Vy=K(Q,({get:e})=>Ey(e,rm.LOCAL_PROJECTS)??{})");
+    let catalogAdapter = reviewedCatalog(refreshed ? "26.1123.92249" : latest ? "26.1123" : modern ? "26.1120" : "legacy");
+    try {
+      if (refreshed ? !main.includes("db as tOn") : latest ? !main.includes("rb as YDn") : modern ? !main.includes("Vy as JEn") : !main.includes("Dy=U(Q,({get:e})=>oy(e,is.LOCAL_PROJECTS)??{})") || !main.includes("Dy as _yn")) throw Error("Unsupported IDE workspace catalog export.");
+      if (!(refreshed ? ["W$ as jJ", "gD as iln", "_D as rln", "vD as eln"] : latest ? ["U$ as jJ", "oD as eln", "sD as $cn", "cD as Xcn"] : modern ? ["G$ as FJ", "YE as ncn", "XE as tcn", "ZE as Qsn"] : ["nH as LCt", "OE as ben", "rH as ICt", "AE as gen"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE native pin exports.");
+      // Use the value-selecting query (xbt), not the raw {value} query (Dy).
+      if (!(refreshed ? ["s_ as vFn", "Nbt as zOn", "Ebt as UOn", "V_ as mPn"] : latest ? ["Yg as fFn", "Vbt as NOn", "Pbt as LOn", "j_ as cPn"] : modern ? ["zg as fPn", "xbt as MDn", "mbt as IDn", "y_ as cNn"] : ["kg as FTn", "ly as nbn", "Fmt as obn", "a_ as Pwn"]).every(fragment => main.includes(fragment))) throw Error("Unsupported IDE persistent pin exports.");
+    } catch (error) {
+      try { catalogAdapter = discoverCatalog(main); }
+      catch { throw error; }
+    }
+    if (catalogAdapter && !catalogAdapter.structural) {
+      const graph = discoverCatalog(main);
+      catalogAdapter = { ...graph, id: catalogAdapter.id, structural: false };
+    }
+    return catalogAdapter;
+  }
+  async readOriginal(target) {
+    try {
+      const record = JSON.parse(await fs.readFile(target.recordFile, "utf8"));
+      if (record.file !== target.file || typeof record.source !== "string" || digest(record.source) !== record.hash) throw Error("Invalid directory-filter backup.");
+      return record.source;
+    } catch (error) { if (error.code !== "ENOENT") throw error; }
+    return fs.readFile(target.file, "utf8");
+  }
+  async readStartupModule(target, reference) {
+    if (!/^\.\/[\w-]+\.js$/.test(reference)) throw Error("Unsupported IDE header module import.");
+    const assets = path.dirname(target.file), file = await fs.realpath(path.resolve(assets, reference));
+    if (!within(assets, file) || !(await fs.stat(file)).isFile()) throw Error("Unsupported IDE startup-chat module path.");
+    return fs.readFile(file, "utf8");
+  }
+  async mixedHistorySnapshot(target, source, layout, history, startup) {
+    const modules = new Map();
+    const load = ref => {
+      if (!modules.has(ref)) modules.set(ref, this.readStartupModule(target, ref));
+      return modules.get(ref);
+    };
+    const dependencies = [load(target.catalogPath), load(layout.scopeFile)];
+    if (startup) dependencies.push(load(layout.routerFile), load(layout.queryFile));
+    const [catalog, scope, router, query] = await Promise.all(dependencies);
+    validateMixedModule(scope, layout, "scope");
+    const projects = mixedProjects(catalog, layout);
+    if (startup) {
+      validateMixedModule(router, layout, "router");
+      validateMixedModule(query, layout, "query");
+    }
+    const adapter = {
+      main: { source: { value: target.catalogPath } }, react: { source: { value: layout.routerFile } },
+      exports: { projects }, query: layout.query, itemsId: layout.itemsId,
+      bindings: { Zt: layout.header, Pt: layout.items, c: layout.react, y: layout.jsxImport, d: layout.location, g: layout.useProjects },
+    };
+    const revision = `20-mixed-history-${history}-${startup}-${digest(JSON.stringify([projects, layout.navigation])).slice(0, 16)}`;
+    return this.snapshotFile({ ...target, revision, historyPopup: history }, original => {
+      if (original !== source) throw Error("Mixed history original changed before generation.");
+      const patched = startup ? transformStartupHeader(original, adapter, layout.navigation) : original;
+      return history ? transformHistoricalHistory(patched, target.catalogPath, projects, layout) : patched;
+    }, true, revision);
+  }
+  async startupSnapshot(target, { source, adapter, history = false, startup = true } = {}) {
+    source ??= await this.readOriginal(target);
+    if (source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized startup-chat header patch.");
+    adapter ??= discoverStartupHeader(source, target.catalogPath);
+    const projects = discoverStartupProjects(await this.readStartupModule(target, target.catalogPath), Boolean(adapter.historicalQuery));
+    const router = await this.readStartupModule(target, adapter.react.source.value);
+    let navigation;
+    if (adapter.historicalQuery) {
+      navigation = validateHistoricalStartupModule(router, "router");
+      if (startup || history) validateHistoricalStartupModule(await this.readStartupModule(target, adapter.historicalQuery), "query");
+    } else navigation = discoverNavigation(router);
+    const suffix = digest(JSON.stringify([projects, navigation])).slice(0, 16);
+    const revision = history ? `19-history-popup-${startup}-${suffix}` : `18-startup-only-${suffix}`;
+    return this.snapshotFile({ ...target, revision, historyPopup: history }, original => {
+      if (original !== source) throw Error("Startup-chat original changed before generation.");
+      const patched = startup ? transformStartupHeader(original, { ...adapter, exports: { projects } }, navigation) : original;
+      return history ? transformHistoricalHistory(patched, target.catalogPath, projects) : patched;
+    }, true, revision);
   }
   async snapshotFile(target, transform, validate = true, revision) {
     const source = await fs.readFile(target.file, "utf8");
@@ -217,39 +329,53 @@ class DirectoryFilterManager {
     return { ...target, source, record, patchedSource, patched: source === patchedSource };
   }
   async snapshot(validate = true, { directoryFilter = true, startupChat = false } = {}) {
-    const target = await this.target();
+    const target = await this.target({ validateCatalog: false });
+    let source;
+    if (validate) {
+      source = await this.readOriginal(target);
+      const layout = discoverMixedHistory(source, Boolean(target.splitHistory), startupChat);
+      if (layout) return this.mixedHistorySnapshot(target, source, layout, directoryFilter, startupChat);
+      if (target.splitHistory) throw Error("Unsupported IDE split history header structure.");
+    }
+    if (validate && startupChat && !directoryFilter) return this.startupSnapshot(target, { source });
+    if (validate && directoryFilter) {
+      const historical = discoverHistoricalHeader(source, target.catalogPath);
+      if (historical) return this.startupSnapshot(target, { source, adapter: historical, history: true, startup: startupChat });
+      target.catalogAdapter = this.catalogAdapter(await this.readStartupModule(target, target.catalogPath));
+    }
+    let navigationExport;
     if (validate && startupChat) {
       // Validate the extra native router export before emitting its import.
-      const source = await fs.readFile(target.file, "utf8");
+      source ??= await this.readOriginal(target);
       const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
-      const latest = source.includes("e1t as De");
-      const react = ast.body.find(node => node.type === "ImportDeclaration" && node.specifiers.some(spec => spec.imported?.name === (latest ? "grt" : "Ant") && spec.local.name === (latest ? "Xe" : "r")));
-      if (!react || !/^\.\/app-initial-[\w-]+\.js$/.test(react.source.value)) throw Error("Unsupported IDE startup-chat router import.");
-      const file = await fs.realpath(path.resolve(path.dirname(target.file), react.source.value));
-      if (!within(path.dirname(target.file), file)) throw Error("Unsupported IDE startup-chat router path.");
-      const router = await fs.readFile(file, "utf8");
-      const module = acorn.parse(router, { ecmaVersion: "latest", sourceType: "module" });
-      const binding = module.body.filter(node => node.type === "ExportNamedDeclaration").flatMap(node => node.specifiers).find(spec => spec.exported.name === (latest ? "cz" : "DR"));
-      const hook = module.body.find(node => node.type === "FunctionDeclaration" && node.id.name === binding?.local.name);
-      const reviewed = latest ? "function AJ(){let{isDataRoute:e}=RJ.useContext(fY);return e?vXt():QYt()}" : "function WJ(){let{isDataRoute:e}=QJ.useContext(EY);return e?LYt():_Yt()}";
-      if (!hook || router.slice(hook.start, hook.end) !== reviewed) throw Error("Unsupported IDE startup-chat navigation hook.");
+      const refreshed = source.includes("t1t as Ae");
+      const latest = refreshed || source.includes("e1t as De");
+      let react = ast.body.find(node => node.type === "ImportDeclaration" && node.specifiers.some(spec => spec.imported?.name === (refreshed ? "_rt" : latest ? "grt" : "Ant") && spec.local.name === (refreshed ? "We" : latest ? "Xe" : "r")));
+      if (!react) react = discoverHeader(source, target.catalogAdapter).react;
+      if (!react) throw Error("Unsupported IDE startup-chat router import.");
+      const router = await this.readStartupModule(target, react.source.value);
+      navigationExport = discoverNavigation(router);
     }
-    target.revision = startupChat ? `14-startup-v1-${directoryFilter}` : 14;
-    return this.snapshotFile(target, source => transformHeader(source, { directoryFilter, startupChat }), validate, target.revision);
+    target.revision = startupChat ? `17-startup-v1-${directoryFilter}` : 17;
+    if (target.catalogAdapter) target.revision += `-${digest(JSON.stringify([target.catalogAdapter.exports, navigationExport])).slice(0, 16)}`;
+    return this.snapshotFile(target, source => transformHeader(source, { directoryFilter, startupChat, catalogAdapter: target.catalogAdapter, navigationExport }), validate, target.revision);
   }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
   async inspect(enabled, startupChat = false) {
     const selected = enabled || startupChat;
     try {
       const target = await this.snapshot(selected, { directoryFilter: enabled, startupChat });
-      const legacy = await this.legacySnapshot();
-      return { state: legacy.patched || target.outdated ? "outdated" : target.patched ? "applied" : "unapplied", changed: false, reason: `IDE header/history: ${target.outdated ? "update available (run Apply)" : target.patched ? "installed" : "not installed"}; legacy sidebar=${legacy.patched ? "installed (run Apply to migrate)" : "restored"}; directory filter and pins=${enabled}; startup chat=${startupChat}; ${target.file}` };
+      const legacy = target.splitHistory ? null : await this.legacySnapshot();
+      const history = target.historyPopup ? "; history popup only; pins stored by the Customizer" : "";
+      const sidebar = legacy ? `; legacy sidebar=${legacy.patched ? "installed (run Apply to migrate)" : "restored"}` : "";
+      return { state: legacy?.patched || target.outdated ? "outdated" : target.patched ? "applied" : "unapplied", changed: false, reason: `IDE header/history: ${target.outdated ? "update available (run Apply)" : target.patched ? "installed" : "not installed"}${sidebar}; directory filter and pins=${enabled}; startup chat=${startupChat}${history}; ${target.file}` };
     } catch (error) {
       if (/Unsupported|ENOENT/.test(error.message)) {
         let reason = error.message;
         const extension = this.getExtension();
         if (selected && extension && /Unsupported/.test(error.message)) {
-          reason = unsupportedStructureMessage(startupChat ? "IDE header customizations (startup chat / directory filter)" : "the directory filter", extension.packageJSON?.version, error.message);
+          const feature = startupChat ? enabled ? "IDE header customizations (startup chat / directory filter)" : "startup chat" : "the directory filter";
+          reason = unsupportedStructureMessage(feature, extension.packageJSON?.version, error.message);
         }
         return { state: selected ? "unsupported" : "unapplied", changed: false, reason };
       }
@@ -273,13 +399,15 @@ class DirectoryFilterManager {
     }
     // Preflight both assets before migration. Preserve other customizations;
     // only an exactly verified v1 module may be restored.
-    const legacy = await this.legacySnapshot();
+    const legacy = target.splitHistory ? null : await this.legacySnapshot();
     try {
-      if (legacy.patched) { await this.replace(legacy, false); changed = true; }
+      if (legacy?.patched) { await this.replace(legacy, false); changed = true; }
       if (target.patched !== selected || selected && target.outdated) { await this.replace(target, selected); changed = true; }
     } catch (error) { error.changed = changed; throw error; }
     if (!changed) return this.inspect(enabled, startupChat);
-    return { state: "reload-pending", changed: true, reason: `IDE header/history ${selected ? "installed" : "restored"}; directory filter and pins=${enabled}; startup chat=${startupChat}; legacy sidebar restored; reload the window.` };
+    const history = target.historyPopup ? "; history popup only; pins stored by the Customizer" : "";
+    const sidebar = legacy ? "; legacy sidebar restored" : "";
+    return { state: "reload-pending", changed: true, reason: `IDE header/history ${selected ? "installed" : "restored"}; directory filter and pins=${enabled}; startup chat=${startupChat}${history}${sidebar}; reload the window.` };
   }
   async replace(target, enabled) {
     if (enabled) {

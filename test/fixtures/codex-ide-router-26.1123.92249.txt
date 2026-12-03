@@ -1,0 +1,6 @@
+function AJ(){let{isDataRoute:e}=RJ.useContext(fY);return e?CXt():rXt()}
+export{AJ as cz};
+
+function CXt(){let{router:e}=mXt(`useNavigate`),t=gXt(`useNavigate`),n=RJ.useRef(!1);return nXt(()=>{n.current=!0}),RJ.useCallback(async(r,i={})=>{nJ(n.current,sQt),n.current&&(typeof r==`number`?await e.navigate(r):await e.navigate(r,{fromRouteId:t,...i}))},[e,t])}
+
+function rXt(){tJ(OJ(),`useNavigate() may be used only in the context of a <Router> component.`);let e=RJ.useContext(oY),{basename:t,navigator:n}=RJ.useContext(uY),{matches:r}=RJ.useContext(fY),{pathname:i}=kJ(),a=JSON.stringify(uJ(r)),o=RJ.useRef(!1);return nXt(()=>{o.current=!0}),RJ.useCallback((r,s={})=>{if(nJ(o.current,sQt),!o.current)return;if(typeof r==`number`){n.go(r);return}let c=dJ(r,JSON.parse(a),i,s.relative===`path`);e==null&&t!==`/`&&(c.pathname=c.pathname===`/`?t:XJ([t,c.pathname])),(s.replace?n.replace:n.push)(c,s.state,s)},[t,n,a,i,e])}

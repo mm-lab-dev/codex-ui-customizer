@@ -121,7 +121,7 @@ test("compatibility checker exercises real Apply/Remove, generated imports and t
 
 test("unknown upstream structure fails while independent features run and restore", async t => {
   const f = await fixture(t), file = path.join(f.assets, "app-initial-76cafbf16fdf.js");
-  const source = (await fs.readFile(file, "utf8")).replace("rb as YDn", "rb as Changed");
+  const source = (await fs.readFile(file, "utf8")).replace("rb as YDn", "missingCatalog as Changed");
   await fs.writeFile(file, source);
   const result = await checkExtension(f.extensionRoot, f.metadata, path.join(f.root, "storage"));
   const failed = result.checks.filter(check => !check.ok);

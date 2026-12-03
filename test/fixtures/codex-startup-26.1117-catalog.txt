@@ -1,0 +1,4 @@
+var Yy;
+function initializeWorkspace(){Yy=J(Q,({get:e})=>Py(e,gd.LOCAL_PROJECTS)??{})}
+export{Yy as oTn};
+const linkedHeader="./header-cda5e5b26231.js"; // getRowSecondaryContent: sidebarElectron.flatProjectSidebar.filter.all

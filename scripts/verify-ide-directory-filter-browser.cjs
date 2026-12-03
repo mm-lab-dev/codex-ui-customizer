@@ -10,15 +10,21 @@ const { spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { transformHeader } = require("../directory-filter-header");
 const { PIN_STYLE } = require("../pin-style");
+const { rebuildModule, rebuildReviewed } = require("../test/helpers/rebuild-module");
 const root = path.resolve(__dirname, "..");
 const browser = process.argv[2];
 const windowSize = process.argv[3] ?? "800,650";
 if (!browser) throw Error("Usage: node scripts/verify-ide-directory-filter-browser.cjs <chromium-executable>");
 const directory = path.join(root, ".tmp", "ide-directory-filter-browser");
 fs.mkdirSync(directory, { recursive: true });
-const latest = process.argv[4] === "26.1123";
+const refreshed = process.argv[4] === "26.1123.92249";
+const latest = refreshed || process.argv[4] === "26.1123";
 const modern = latest || process.argv[4] === "26.1120";
-const original = fs.readFileSync(path.join(root, latest ? "test/fixtures/codex-ide-header-26.1123.txt" : modern ? "test/fixtures/codex-ide-header-26.1120.txt" : "test/fixtures/codex-ide-header.txt"), "utf8");
+const native = fs.readFileSync(path.join(root, refreshed ? "test/fixtures/codex-ide-header-26.1123.92249.txt" : latest ? "test/fixtures/codex-ide-header-26.1123.txt" : modern ? "test/fixtures/codex-ide-header-26.1120.txt" : "test/fixtures/codex-ide-header.txt"), "utf8");
+const rebuilt = process.argv.includes("--rebuild-header") ? rebuildReviewed(native, refreshed ? "26.1123.92249" : latest ? "26.1123" : "26.1120", "header", { prefix: "rebuilt_",
+  names: refreshed ? { We: "scope", q: "compiler", et: "explicitHost", J: "props", Le: "query", K: "current" } : {} }) : null;
+const original = rebuilt?.source ?? native;
+const rebuildMocks = source => rebuilt ? rebuildModule(source, { names: rebuilt.names, onlyKnown: true }).source : source;
 const patched = transformHeader(original);
 const ast = acorn.parse(patched, { ecmaVersion: "latest", sourceType: "module" });
 const imports = ast.body.filter(n => n.type === "ImportDeclaration");
@@ -28,7 +34,7 @@ for (const node of ast.body.filter(n => ["ImportDeclaration", "ExportNamedDeclar
 let itemFunction;
 function walk(node) {
   if (!node || typeof node !== "object") return;
-  if (node.type === "CallExpression" && node.arguments[0]?.type === "FunctionExpression" && patched.slice(node.callee.start, node.callee.end).includes(modern ? "Ht.memo" : "X.memo")) itemFunction = patched.slice(node.arguments[0].start, node.arguments[0].end);
+  if (node.type === "CallExpression" && node.arguments[0]?.type === "FunctionExpression" && node.callee.type === "SequenceExpression" && node.callee.expressions.at(-1)?.property?.name === "memo") itemFunction = patched.slice(node.arguments[0].start, node.arguments[0].end);
   for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(walk); else if (value?.type) walk(value);
 }
 walk(ast);
@@ -52,7 +58,7 @@ let conversations=[...Array.from({length:4},(_,i)=>({conversationId:'A'+(i+1),ti
 const noop=()=>undefined;
 var ${locals.map(name => `${name}=noop`).join(",")};
 ${executable}
-${latest ? require('./verify-ide-latest-mocks.cjs') : modern ? require('./verify-ide-modern-mocks.cjs') : `const cache={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for('react.memo_cache_sentinel')),[])};
+${refreshed ? rebuildMocks(require('./verify-ide-refreshed-mocks.cjs')) : latest ? rebuildMocks(require('./verify-ide-latest-mocks.cjs')) : modern ? rebuildMocks(require('./verify-ide-modern-mocks.cjs')) : `const cache={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for('react.memo_cache_sentinel')),[])};
 nn=vt=qt=Ht=St=Tt=kt=cache;$=q=Q=Z=J=Et=At=jsx;Y=X=Jt=React;
 Lt=yt={default:(items,key)=>{const seen=new Set;return items.filter(item=>{const k=typeof key==='function'?key(item):item[key];if(seen.has(k))return false;seen.add(k);return true})}};
 c=()=>React;y=()=>jsx;__cucDirectoryProjects={};__cucDirectoryPinsQuery={};__cucDirectoryStateQuery={};he={};Yt={};Ie={};j={};ut={};dt={};ae={};nt={};
@@ -79,9 +85,9 @@ W=props=>jsx.jsx('input',{id:props.id,type:'text',value:props.value??props.input
 U={Section:props=>jsx.jsx('section',{children:props.children})};re=props=>jsx.jsx('div',{children:props.children});
 `}
 __cucDirectoryNativeRow=props=>{const row=conversations.find(c=>c.conversationId===props.conversationId);return jsx.jsx('button',{'data-native-row':props.conversationId,onClick:props.onClick,children:jsx.jsxs(React.Fragment,{children:[jsx.jsxs('span',{key:'main',style:{display:'flex',alignItems:'center',gap:'6px',minWidth:0,overflow:'hidden'},children:[jsx.jsx('span',{key:'title',style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},children:row?.title}),jsx.jsx('span',{key:'suffix',style:{flexShrink:0,minWidth:0},children:props.titleSuffix})]}),jsx.jsx('span',{key:'meta',style:{flexShrink:0,opacity:0.6},children:props.metaContent})]})})};
-Ut=React.memo(${itemFunction});
+${rebuilt?.names.Ut ?? "Ut"}=React.memo(${itemFunction});
 const app=ReactDOM.createRoot(document.getElementById('root'));
-const render=()=>ReactDOM.flushSync(()=>{for(const listener of projectListeners)listener();app.render(jsx.jsx(Zt,{}))});
+const render=()=>ReactDOM.flushSync(()=>{for(const listener of projectListeners)listener();app.render(jsx.jsx(${rebuilt?.names.Zt ?? "Zt"},{}))});
 const tick=()=>new Promise(resolve=>setTimeout(resolve,40));
 const check=(value,message)=>{if(!value)throw Error(message)};
 const popup=()=>document.querySelector('[data-history-popup]');
