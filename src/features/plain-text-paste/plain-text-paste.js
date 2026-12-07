@@ -1,7 +1,8 @@
 "use strict";
 
-const { assertOperationLock } = require("./operation-lock");
-const { unsupportedStructureMessage } = require("./compatibility-message");
+const { assertOperationLock } = require("../../customization/operation-lock");
+const { unsupportedStructureMessage } = require("../../compatibility/compatibility-message");
+const { discoverWebview } = require("../../webview/webview-layout");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -76,11 +77,6 @@ const START = "/* codex-ui-customizer:plain-text-paste:start:v2 */";
 const END = "/* codex-ui-customizer:plain-text-paste:end */";
 const PATCH = `\n;${START}\n(${installPlainTextPaste.toString()})(document);\n${END}\n`;
 const hash = value => createHash("sha256").update(value).digest("hex");
-const within = (root, file) => {
-  const relative = path.relative(root, file);
-  return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-};
-
 class PlainTextPasteManager {
   constructor({ getExtension, storageRoot = path.join(os.homedir(), ".codex", "codex-ui-customizer", "plain-text-paste") }) {
     Object.assign(this, { getExtension, storageRoot });
@@ -89,14 +85,14 @@ class PlainTextPasteManager {
   async target() {
     const extension = this.getExtension();
     if (!extension) throw new Error('Codex "openai.chatgpt" is not installed on this extension host.');
-    const root = await fs.realpath(path.join(extension.extensionPath, "webview"));
-    const html = (await fs.readFile(path.join(root, "index.html"), "utf8")).replace(/<!--[\s\S]*?-->/g, "");
-    const scripts = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)];
-    if (scripts.length !== 1) throw new Error(unsupportedStructureMessage("plain-text paste", extension.packageJSON?.version, "Unsupported WebView: expected one module entry script."));
-    const reference = scripts[0][1];
-    if (!/^\.\/assets\/[\w.-]+\.js$/.test(reference)) throw new Error(unsupportedStructureMessage("plain-text paste", extension.packageJSON?.version, "Unsupported WebView module path."));
-    const file = await fs.realpath(path.resolve(root, reference));
-    if (!within(root, file) || !(await fs.stat(file)).isFile()) throw new Error("WebView module escapes its directory.");
+    let file;
+    try { ({ entry: { file } } = await discoverWebview(extension.extensionPath)); }
+    catch (error) {
+      if (/^Unsupported WebView/.test(error.message)) {
+        throw new Error(unsupportedStructureMessage("plain-text paste", extension.packageJSON?.version, error.message));
+      }
+      throw error;
+    }
     const directory = path.join(this.storageRoot, hash(file));
     return { file, directory, recordFile: path.join(directory, "original.json") };
   }

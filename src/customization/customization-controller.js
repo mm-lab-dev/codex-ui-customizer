@@ -16,6 +16,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
   const selected = () => config().get("fileLinks.enabled", false) === true;
   const pasteSelected = () => config().get("plainTextPaste.enabled", true) === true;
   const directorySelected = () => config().get("directoryFilter.enabled", true) === true;
+  const pinsSelected = () => config().get("pins.enabled", true) === true;
   const startupSelected = () => config().get("startupChat.enabled", false) === true;
   plainTextPaste ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
   directoryFilter ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
@@ -93,12 +94,24 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
       return { state: "failed", changed: error?.changed === true, reason: String(error) };
     }
   }
+  function headerFeatures(result) {
+    const disabled = { state: "unapplied", changed: false, reason: "Disabled in Settings." };
+    if (result.state === "failed") return { directoryFilter: result, pins: result, startupChat: result };
+    return result.features ?? {
+      directoryFilter: directorySelected() ? result : disabled,
+      pins: pinsSelected() ? result : disabled,
+      startupChat: startupSelected() ? result : disabled,
+    };
+  }
   async function notify(result, explicit) {
     if (disposed) return;
-    const problem = result.css.state === "failed" || ["failed", "unsupported"].includes(result.fileLinks.state) || result.plainTextPaste.state === "failed" || ["failed", "unsupported"].includes(result.directoryFilter.state);
+    const problem = result.css.state === "failed" || ["failed", "unsupported"].includes(result.fileLinks.state) ||
+      result.plainTextPaste.state === "failed" || [result.directoryFilter, result.pins, result.startupChat].some(feature => ["failed", "unsupported"].includes(feature.state));
     if (!explicit && !result.changed && !problem) return;
     const fingerprint = JSON.stringify([result.action, result.css.state, result.css.state === "failed" ? result.css.reason : null,
-      result.fileLinks.state, result.fileLinks.hash, result.fileLinks.reason, result.plainTextPaste.state, result.plainTextPaste.reason, result.directoryFilter.state, result.directoryFilter.reason]);
+      result.fileLinks.state, result.fileLinks.hash, result.fileLinks.reason, result.plainTextPaste.state, result.plainTextPaste.reason,
+      result.directoryFilter.state, result.directoryFilter.reason, result.pins.state, result.pins.reason,
+      result.startupChat.state, result.startupChat.reason]);
     if (!explicit && fingerprint === state.get("customizations.lastNotice")) return;
     await state.update("customizations.lastNotice", fingerprint);
     if (disposed) return;
@@ -124,6 +137,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     channel.appendLine(`Excluded extensions: ${JSON.stringify(config().get("fileLinks.excludedExtensions", []))}`);
     channel.appendLine(`Settings plainTextPaste.enabled: ${pasteSelected()}`);
     channel.appendLine(`Settings directoryFilter.enabled: ${directorySelected()}`);
+    channel.appendLine(`Settings pins.enabled: ${pinsSelected()}`);
     channel.appendLine(`Settings startupChat.enabled: ${startupSelected()}`);
   }
   async function inspect() {
@@ -137,13 +151,17 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const fileLinkOperationLock = links.backup ? await inspectOperationLock(links.backup) : undefined;
     if (fileLinkOperationLock) getOutput().appendLine(`File-link operation lock: ${fileLinkOperationLock.state}; ${fileLinkOperationLock.file}${fileLinkOperationLock.owner ? `; owner=${JSON.stringify(fileLinkOperationLock.owner)}` : ""}${fileLinkOperationLock.reason ? `; ${fileLinkOperationLock.reason}` : ""}`);
     const paste = await safe("Plain-text paste inspection", () => plainTextPaste.inspect(pasteSelected()));
-    const directory = await safe("IDE header inspection", () => directoryFilter.inspect(directorySelected(), startupSelected()));
+    const header = await safe("IDE header inspection", () => directoryFilter.inspect(directorySelected(), startupSelected(), pinsSelected()));
+    const { directoryFilter: directory, pins, startupChat: startup } = headerFeatures(header);
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
+    getOutput().appendLine(`Pins: ${pins.state}; ${pins.reason ?? ""}`);
+    getOutput().appendLine(`Startup chat: ${startup.state}; ${startup.reason ?? ""}`);
     getOutput().appendLine(`Plain-text paste: ${paste.state}; ${paste.reason ?? ""}`);
     if (css.state === "failed") getOutput().appendLine(`CSS: failed; ${css.reason}`);
     const pending = reloadPending || links.state === "reload-pending";
     getOutput().appendLine(`Reload pending in this extension host: ${pending}`);
-    return { action: "inspect", suspended: observedSuspended, reloadPending: pending, operationLock, fileLinkOperationLock, css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory };
+    return { action: "inspect", suspended: observedSuspended, reloadPending: pending, operationLock, fileLinkOperationLock,
+      css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory, pins, startupChat: startup };
   }
   async function reconcile(action, explicit) {
     printMode();
@@ -151,13 +169,17 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const css = await safe("CSS", action === "remove" ? removeCss : applyCss);
     const links = await safe("File links", () => fileLinks.reconcile(action !== "remove" && selected()));
     const paste = await safe("Plain-text paste", () => plainTextPaste.reconcile(action !== "remove" && pasteSelected()));
-    const directory = await safe("IDE header", () => directoryFilter.reconcile(action !== "remove" && directorySelected(), action !== "remove" && startupSelected()));
+    const header = await safe("IDE header", () => directoryFilter.reconcile(action !== "remove" && directorySelected(), action !== "remove" && startupSelected(), action !== "remove" && pinsSelected()));
+    const { directoryFilter: directory, pins, startupChat: startup } = headerFeatures(header);
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
+    getOutput().appendLine(`Pins: ${pins.state}; ${pins.reason ?? ""}`);
+    getOutput().appendLine(`Startup chat: ${startup.state}; ${startup.reason ?? ""}`);
     getOutput().appendLine(`Plain-text paste: ${paste.state}; ${paste.reason ?? ""}`);
-    const changed = css.changed === true || links.changed === true || paste.changed === true || directory.changed === true;
+    const changed = css.changed === true || links.changed === true || paste.changed === true || header.changed === true;
     reloadPending ||= changed || links.state === "reload-pending";
-    const result = { action, suspended: suspended(), css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory, changed, reloadPending };
-    log(`Combined ${action}: CSS=${css.state}, file links=${links.state}, plain-text paste=${paste.state}, directory filter=${directory.state}, changed=${changed}, suspended=${result.suspended}`);
+    const result = { action, suspended: suspended(), css, fileLinks: links, plainTextPaste: paste, directoryFilter: directory,
+      pins, startupChat: startup, changed, reloadPending };
+    log(`Combined ${action}: CSS=${css.state}, file links=${links.state}, plain-text paste=${paste.state}, directory filter=${directory.state}, pins=${pins.state}, startup chat=${startup.state}, changed=${changed}, suspended=${result.suspended}`);
     await notify(result, explicit);
     return result;
   }

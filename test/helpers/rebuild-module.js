@@ -47,7 +47,7 @@ function rebuildModule(source, { prefix = "build_", names = {}, onlyKnown = fals
 }
 
 function rebuildReviewed(source, layout, kind, options = {}) {
-  const profile = require("../../structural-profiles.json").find(item => item.id === layout);
+  const profile = require("../../src/features/history/adapters/structural-profiles.json").find(item => item.id === layout);
   const patterns = kind === "header" ? profile.header : kind === "catalog" ? profile.catalogPatterns : profile.navigationGraph;
   const allowed = new Set(profile[`${kind}Renamable`]);
   // An unresolved dependency in these deliberately partial fixtures has no

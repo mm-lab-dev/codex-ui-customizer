@@ -7,13 +7,13 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { spawnSync } = require("node:child_process");
 const acorn = require("acorn");
-const { analyzeBindings } = require("../binding-scopes");
-const { discoverCatalog } = require("../directory-filter-structure");
-const { transformHeader } = require("../directory-filter-header");
+const { analyzeBindings } = require("../src/compatibility/binding-scopes");
+const { discoverCatalog } = require("../src/features/history/adapters/directory-filter-structure");
+const { transformHeader } = require("../src/features/history/adapters/directory-filter-header");
 const { rebuildModule, rebuildReviewed } = require("./helpers/rebuild-module");
 const { fixture } = require("./helpers/file-links");
-const { DirectoryFilterManager } = require("../directory-filter");
-const profiles = require("../structural-profiles.json");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
+const profiles = require("../src/features/history/adapters/structural-profiles.json");
 const parse = source => acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
 const read = name => fs.readFile(path.join(__dirname, "fixtures", name), "utf8");
 

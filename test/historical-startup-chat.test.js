@@ -7,7 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const acorn = require("acorn");
 const { fixture } = require("./helpers/file-links");
-const { DirectoryFilterManager } = require("../directory-filter");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 
 const parse = source => acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
 const read = role => fs.readFile(path.join(__dirname, `fixtures/codex-startup-26.1117-${role}.txt`), "utf8");

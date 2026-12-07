@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const vm = require("node:vm");
 const { createHash } = require("node:crypto");
-const { installPlainTextPaste, PlainTextPasteManager } = require("../plain-text-paste");
+const { installPlainTextPaste, PlainTextPasteManager } = require("../src/features/plain-text-paste/plain-text-paste");
 const { fixture } = require("./helpers/file-links");
 const { loadExtension } = require("./helpers/extension-host");
 

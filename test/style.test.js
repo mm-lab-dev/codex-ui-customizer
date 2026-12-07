@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DEFAULTS, sanitizeStyleConfig } = require("../style");
+const { DEFAULTS, sanitizeStyleConfig } = require("../src/features/message-style/style");
 
 test("accepts supported hexadecimal colors and CSS lengths", () => {
   assert.deepEqual(

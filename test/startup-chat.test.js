@@ -6,9 +6,9 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const acorn = require("acorn");
 const vm = require("node:vm");
-const { createStartupChat } = require("../startup-chat");
-const { transformHeader } = require("../directory-filter-header");
-const { DirectoryFilterManager } = require("../directory-filter");
+const { createStartupChat } = require("../src/features/history/runtime/startup-chat");
+const { transformHeader } = require("../src/features/history/adapters/directory-filter-header");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 const { fixture } = require("./helpers/file-links");
 const { loadExtension } = require("./helpers/extension-host");
 
@@ -193,7 +193,9 @@ test(`${layout} startup setting defaults off; Apply/Remove and disabled director
   const f = await setup(t, latest);
   const h = await loadExtension(f.extension.extensionPath, false, { version: f.extension.packageJSON.version, settings: { "startupChat.enabled": true, "directoryFilter.enabled": false } });
   t.after(h.dispose);
-  assert.equal((await h.commands.get("codexUiCustomizer.apply")()).directoryFilter.state, "reload-pending");
+  const applied = await h.commands.get("codexUiCustomizer.apply")();
+  assert.equal(applied.directoryFilter.state, "unapplied");
+  assert.equal(applied.startupChat.state, "reload-pending");
   assert.ok((await fs.readFile(f.header, "utf8")).includes("startup-chat:v1"));
   assert.ok(h.lines.some(line => line.includes("Settings startupChat.enabled: true")));
   await h.commands.get("codexUiCustomizer.remove")();
@@ -208,11 +210,13 @@ test(`${layout} startup setting defaults off; Apply/Remove and disabled director
 });
 }
 
-test("26.1123 changed exports and edited native headers are rejected without overwriting", async t => {
+test("26.1123 invalid catalog exports and edited native headers are protected", async t => {
   const f = await setup(t, true);
   for (const fragment of ["rb as YDn", "oD as eln", "Vbt as NOn"]) {
     await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog.replace(fragment, "Missing as Changed"));
-    assert.equal((await f.manager.reconcile(true, true)).state, "unsupported");
+    const result = await f.manager.reconcile(true, true);
+    assert.equal(result.features.directoryFilter.state, "unsupported");
+    assert.equal(result.features.startupChat.state, "unsupported");
     assert.equal(await fs.readFile(f.header, "utf8"), f.source);
   }
   await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog);
@@ -224,21 +228,101 @@ test("26.1123 changed exports and edited native headers are rejected without ove
   assert.equal(await fs.readFile(f.header, "utf8"), edited);
 });
 
-test("startup-only remains available when a supported header loses its pin setter export", async t => {
+test("directory filtering and startup remain available when the pin setter export is unavailable", async t => {
   const f = await setup(t, "26.1123.92249");
   await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog.replace("W$ as jJ,", ""));
-  assert.equal((await f.manager.reconcile(true, true)).state, "unsupported");
+  const result = await f.manager.reconcile(true, true);
+  assert.equal(result.features.directoryFilter.state, "reload-pending");
+  assert.equal(result.features.pins.state, "unsupported");
+  assert.equal(result.features.startupChat.state, "reload-pending");
   assert.equal((await f.manager.reconcile(false, true)).state, "reload-pending");
   assert.equal((await f.manager.reconcile(false, true)).changed, false);
   await f.manager.reconcile(false, false);
   assert.equal(await fs.readFile(f.header, "utf8"), f.source);
 });
 
-test("26.1123.92249 rejects changed catalog exports and upstream edits before writes", async t => {
+test("pins remain available when the workspace export is unavailable", async t => {
+  const f = await setup(t, "26.1123.92249");
+  const withoutProjects = f.catalog.replace("db as tOn,", "");
+  assert.notEqual(withoutProjects, f.catalog);
+  await fs.writeFile(path.join(f.assets, f.catalogName), withoutProjects);
+  const result = await f.manager.reconcile(true, true);
+  assert.equal(result.features.directoryFilter.state, "unsupported");
+  assert.equal(result.features.startupChat.state, "unsupported");
+  assert.equal(result.features.pins.state, "reload-pending");
+  const patched = await fs.readFile(f.header, "utf8");
+  assert.doesNotMatch(patched, /as __cucDirectoryProjects/);
+  assert.match(patched, /directoryFilter:false/);
+  assert.match(patched, /as __cucDirectorySetPin/);
+  assert.equal((await f.manager.reconcile(true, true)).changed, false);
+  await f.manager.reconcile(false, false);
+  assert.equal(await fs.readFile(f.header, "utf8"), f.source);
+});
+
+test("every history feature can be toggled independently through Apply and Remove", async t => {
+  const f = await setup(t, "26.1123.92249");
+  const host = await loadExtension(f.extension.extensionPath, false, {
+    version: f.extension.packageJSON.version,
+    settings: { "directoryFilter.enabled": true, "pins.enabled": true, "startupChat.enabled": true },
+  });
+  t.after(host.dispose);
+  for (const [directory, pins, startup] of [
+    [true, false, false], [false, true, false], [false, false, true],
+    [true, true, false], [true, false, true], [false, true, true], [true, true, true],
+  ]) {
+    host.setSetting("directoryFilter.enabled", directory);
+    host.setSetting("pins.enabled", pins);
+    host.setSetting("startupChat.enabled", startup);
+    const result = await host.commands.get("codexUiCustomizer.apply")();
+    for (const [name, enabled] of [["directoryFilter", directory], ["pins", pins], ["startupChat", startup]])
+      assert.equal(result[name].state, enabled ? "reload-pending" : "unapplied", name);
+    const patched = await fs.readFile(f.header, "utf8");
+    assert.equal(patched.includes("as __cucDirectorySetPin"), pins);
+    assert.equal(patched.includes("startup-chat:v1"), startup);
+    assert.equal((await host.commands.get("codexUiCustomizer.apply")()).changed, false);
+  }
+  await host.commands.get("codexUiCustomizer.remove")();
+  assert.equal(await fs.readFile(f.header, "utf8"), f.source);
+  assert.deepEqual(host.settingWrites, []);
+});
+
+test("Apply reports startup independently, preserves directory controls, retries after repair, and removes both", async t => {
+  const f = await setup(t, "26.1123.92249");
+  const routerFile = path.join(f.assets, f.routerName);
+  await fs.writeFile(routerFile, f.routerSource.replace("fromRouteId", "unsupportedRouteId"));
+  const settings = { "startupChat.enabled": true, "directoryFilter.enabled": true };
+  const host = await loadExtension(f.extension.extensionPath, false, { version: f.extension.packageJSON.version, settings });
+  t.after(host.dispose);
+  const result = await host.commands.get("codexUiCustomizer.apply")();
+  assert.equal(result.directoryFilter.state, "reload-pending");
+  assert.equal(result.startupChat.state, "unsupported");
+  assert.equal(result.changed, true);
+  const directoryOnly = await fs.readFile(f.header, "utf8");
+  assert.match(directoryOnly, /function __cucDirectoryGet/);
+  assert.doesNotMatch(directoryOnly, /startup-chat:v1/);
+  assert.ok(host.lines.some(line => line.startsWith("Directory filter: reload-pending")));
+  assert.ok(host.lines.some(line => line.startsWith("Startup chat: unsupported")));
+  const repeat = await host.commands.get("codexUiCustomizer.apply")();
+  assert.equal(repeat.directoryFilter.state, "applied");
+  assert.equal(repeat.startupChat.state, "unsupported");
+  assert.equal(repeat.changed, false);
+  await fs.writeFile(routerFile, f.routerSource);
+  const repaired = await host.commands.get("codexUiCustomizer.apply")();
+  assert.equal(repaired.directoryFilter.state, "reload-pending");
+  assert.equal(repaired.startupChat.state, "reload-pending");
+  assert.match(await fs.readFile(f.header, "utf8"), /startup-chat:v1/);
+  await host.commands.get("codexUiCustomizer.remove")();
+  assert.equal(await fs.readFile(f.header, "utf8"), f.source);
+  assert.deepEqual(host.settingWrites, []);
+});
+
+test("26.1123.92249 rejects invalid catalog exports and protects upstream edits", async t => {
   const f = await setup(t, "26.1123.92249");
   for (const fragment of ["db as tOn", "gD as iln", "_D as rln", "vD as eln", "Nbt as zOn", "Ebt as UOn", "V_ as mPn"]) {
     await fs.writeFile(path.join(f.assets, f.catalogName), f.catalog.replace(fragment, "Missing as Changed"));
-    assert.equal((await f.manager.reconcile(true, true)).state, "unsupported", fragment);
+    const result = await f.manager.reconcile(true, true);
+    assert.equal(result.features.directoryFilter.state, "unsupported", fragment);
+    assert.equal(result.features.startupChat.state, "unsupported");
     assert.equal(await fs.readFile(f.header, "utf8"), f.source);
     await assert.rejects(fs.access(path.join(f.root, "directory-backups")), { code: "ENOENT" });
   }

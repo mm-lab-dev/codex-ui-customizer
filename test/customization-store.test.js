@@ -5,8 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { startLockChild } = require("./helpers/lock-child");
-const { CustomizationStore } = require("../customization-store");
-const { STALE_MS, recoverLegacyOperationLock } = require("../operation-lock");
+const { CustomizationStore } = require("../src/customization/customization-store");
+const { STALE_MS, recoverLegacyOperationLock } = require("../src/customization/operation-lock");
 const { fixture } = require("./helpers/file-links");
 
 test("the customization lock and suspension are shared with a separate Node process", async t => {

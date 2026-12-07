@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
-const { installPlainTextPaste } = require("../plain-text-paste");
+const { installPlainTextPaste } = require("../src/features/plain-text-paste/plain-text-paste");
 
 const root = path.resolve(__dirname, "..");
 const browser = process.argv[2];

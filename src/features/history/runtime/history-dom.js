@@ -1,10 +1,10 @@
 "use strict";
 
 // Runs inside the WebView. Only reads the attributes provided by the bridge.
-function mountHistoryControls(document, window) {
+function mountHistoryControls(document, window, { ownedPopupOnly = false, surface = "popup", directoryFilter = true, pins: pinning = true } = {}) {
   const pinStorage = "codex-ui-customizer.history-popup.v1.pins";
   const scopeStorage = "codex-ui-customizer.history-popup.v1.scope";
-  const rootSelector = "[data-cuc-history-popup]";
+  const rootSelector = "[data-cuc-history-" + surface + "]";
   const rowSelector = "[data-cuc-history-row]";
   const strings = document.documentElement.lang.toLowerCase().startsWith("ja") ? {
     scope: "履歴の表示範囲", all: "すべて", cwd: "現在のフォルダー", pin: "会話をピン留め", unpin: "ピン留めを解除",
@@ -32,7 +32,14 @@ function mountHistoryControls(document, window) {
   }
 
   function findRoot() {
-    const inputs = [...document.querySelectorAll('input[id="recent-tasks-search"]')].filter(isVisible);
+    if (surface === "inline") {
+      const roots = [...document.querySelectorAll(rootSelector)].filter(isVisible);
+      if (roots.length !== 1 || roots[0].parentElement?.closest(rootSelector)) return null;
+      const toolbar = roots[0].querySelectorAll(":scope > [data-cuc-history-controls]");
+      return toolbar.length === 1 ? { root: roots[0], toolbar: toolbar[0] } : null;
+    }
+    const search = 'input[id="recent-tasks-search"]';
+    const inputs = [...document.querySelectorAll(ownedPopupOnly ? rootSelector + " " + search : search)].filter(isVisible);
     if (inputs.length !== 1) return null;
     const root = inputs[0].closest(rootSelector);
     if (!root || root.parentElement?.closest(rootSelector)) return null;
@@ -43,6 +50,7 @@ function mountHistoryControls(document, window) {
   function selectMode(next) {
     mode = next;
     try { window.localStorage.setItem(scopeStorage, mode); } catch { /* Keep the current selection. */ }
+    window.dispatchEvent(new window.CustomEvent("codex-ui-customizer:history-change", { detail: { scope: mode } }));
     synchronize();
   }
 
@@ -52,7 +60,7 @@ function mountHistoryControls(document, window) {
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", strings.scope);
     Object.assign(group.style, { display: "flex", gap: "4px", padding: "2px 8px" });
-    for (const [scope, label] of [["all", strings.all], ["directory", strings.cwd]]) {
+    for (const [scope, label] of directoryFilter ? [["all", strings.all], ["directory", strings.cwd]] : []) {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.cucHistoryScope = scope;
@@ -99,6 +107,7 @@ function mountHistoryControls(document, window) {
       else pins.add(key);
       try { window.localStorage.setItem(pinStorage, JSON.stringify([...pins])); pinError = false; }
       catch { pinError = true; }
+      window.dispatchEvent(new window.CustomEvent("codex-ui-customizer:history-change"));
       synchronize();
     });
     slots[0].append(button);
@@ -115,7 +124,7 @@ function mountHistoryControls(document, window) {
     const { root, toolbar } = next;
     ensureToolbar(toolbar);
     const hasWorkspace = root.dataset.cucHistoryWorkspace === "true";
-    const effectiveScope = hasWorkspace ? mode : "all";
+    const effectiveScope = directoryFilter && hasWorkspace ? mode : "all";
     for (const button of toolbar.querySelectorAll("[data-cuc-history-scope]")) {
       button.disabled = !hasWorkspace && button.dataset.cucHistoryScope === "directory";
       const pressed = button.dataset.cucHistoryScope === effectiveScope;
@@ -124,7 +133,7 @@ function mountHistoryControls(document, window) {
       button.style.color = pressed ? "white" : "inherit";
     }
     const rows = [...root.querySelectorAll(rowSelector)].filter(row => row.closest(rootSelector) === root);
-    const rowSet = new Set(rows), counts = new Map(), pins = readPins();
+    const rowSet = new Set(rows), counts = new Map(), pins = pinning ? readPins() : new Set();
     for (const [row, button] of managedRows) if (!rowSet.has(row)) clearRow(row, button);
     for (const row of rows) {
       const key = row.dataset.cucHistoryKey;
@@ -136,7 +145,7 @@ function mountHistoryControls(document, window) {
       if (exclude) hidden++;
       if (row.hidden !== exclude) row.hidden = exclude;
       const key = row.dataset.cucHistoryKey;
-      if (!key || counts.get(key) !== 1) {
+      if (!pinning || !key || counts.get(key) !== 1) {
         managedRows.get(row)?.remove();
         managedRows.set(row, null);
         continue;
@@ -173,11 +182,17 @@ function mountHistoryControls(document, window) {
     if ([null, scopeStorage, pinStorage].includes(event.key)) schedule();
   }
   window.addEventListener("storage", refreshStorage);
+  function refreshHistory(event) {
+    if (event.detail?.scope) mode = event.detail.scope;
+    schedule();
+  }
+  window.addEventListener("codex-ui-customizer:history-change", refreshHistory);
   synchronize();
   return () => {
     disposed = true;
     observer.disconnect();
     window.removeEventListener("storage", refreshStorage);
+    window.removeEventListener("codex-ui-customizer:history-change", refreshHistory);
     clearRoot();
   };
 }

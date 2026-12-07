@@ -3,15 +3,16 @@
 const acorn = require("acorn");
 const { createHash } = require("node:crypto");
 const hash = value => createHash("sha256").update(value).digest("hex");
-const { createConversationPins } = require("./conversation-pins");
-const { createPersistentPinState } = require("./persistent-pin-state");
-const { createPinRefresh } = require("./pin-refresh");
-const { createStartupChat } = require("./startup-chat");
-const { discoverHeader, reviewedCatalog, reviewedHeader, visit } = require("./directory-filter-structure");
+const { createConversationPins } = require("../runtime/conversation-pins");
+const { createPersistentPinState } = require("../runtime/persistent-pin-state");
+const { createPinRefresh } = require("../runtime/pin-refresh");
+const { createStartupChat } = require("../runtime/startup-chat");
+const { discoverHeader, reviewedCatalog, reviewedHeader } = require("./directory-filter-structure");
+const { visit } = require("../../../compatibility/visit");
 
 // Injected into the IDE header module, where both the home preview and the
 // searchable history popover obtain their merged conversation list.
-function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, language, pinning) {
+function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, language, pinning, { directoryFilter = true } = {}) {
   const listeners = new Set(), saved = new Map();
   const ja = language?.startsWith("ja");
   const text = ja ? { current: "cwd", scope: "会話の表示範囲", currentDescription: "現在の作業ディレクトリの会話", unknown: "所属不明", empty: "このフォルダーの会話はありません", open: "フォルダーを開いてください" } :
@@ -37,7 +38,7 @@ function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, l
     return saved.get(key);
   }
   function useScope() {
-    const projects = useProjects();
+    const projects = directoryFilter ? useProjects() : {};
     const roots = [...new Set(Object.values(projects ?? {}).flatMap(project => project.rootPaths ?? []).map(normalize).filter(Boolean))].sort();
     const key = "codex-ui-customizer.directory-scope.v1:" + JSON.stringify(roots);
     const mode = React.useSyncExternalStore(subscribe, () => read(key), () => "directory");
@@ -45,6 +46,7 @@ function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, l
   }
   function Controls() {
     const scope = useScope();
+    if (!directoryFilter) return null;
     const select = mode => {
       saved.set(scope.key, mode);
       try { storage?.setItem(scope.key, mode); } catch { /* Memory fallback. */ }
@@ -77,11 +79,11 @@ function createHeaderDirectoryFilter(React, jsx, useProjects, storage, events, l
   function useMerged(items) {
     const scope = useScope();
     const ordered = pinning.useOrdered(items);
-    return React.useMemo(() => scope.mode === "all" ? ordered : ordered.filter(item => belongs(item, scope.roots)), [ordered, scope.mode, scope.key]);
+    return React.useMemo(() => !directoryFilter || scope.mode === "all" ? ordered : ordered.filter(item => belongs(item, scope.roots)), [ordered, scope.mode, scope.key]);
   }
   function useFolderSuffix(row, previous) {
     const scope = useScope();
-    if (scope.mode !== "all") return previous;
+    if (!directoryFilter || scope.mode !== "all") return previous;
     const cwd = row?.cwd, host = row?.hostId && row.hostId !== "local" ? row.hostId + ": " : "";
     const folder = typeof cwd === "string" && cwd ? cwd.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || cwd : text.unknown;
     return jsx("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px", minWidth: 0, maxWidth: "120px", flexShrink: 1, overflow: "hidden", verticalAlign: "middle" }, children: [
@@ -110,7 +112,7 @@ function transformHeader(source, options = {}) {
   }
 }
 
-function transformReviewedHeader(source, { directoryFilter = true, startupChat = false, navigationExport, catalogAdapter } = {}, adapter) {
+function transformReviewedHeader(source, { directoryFilter = true, pins = directoryFilter, startupChat = false, navigationExport, catalogAdapter } = {}, adapter) {
   if (source.includes("__cucDirectory") || source.includes("codex-ui-customizer:directory-filter")) throw Error("Unrecognized directory-filter header patch.");
   const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const functions = new Map(ast.body.filter(node => node.type === "FunctionDeclaration").map(node => [node.id.name, node]));
@@ -166,7 +168,7 @@ function transformReviewedHeader(source, { directoryFilter = true, startupChat =
   const react = adapter?.react ?? imports.find(node => node.specifiers.some(spec => spec.imported?.name === (refreshed ? "_rt" : latest ? "grt" : modern ? "Ant" : "Mtt") && spec.local.name === (refreshed ? "We" : latest ? "Xe" : modern ? "r" : "c")));
   const summary = adapter || imports.find(node => node.specifiers.some(spec => spec.imported?.name === (refreshed ? "t1t" : latest ? "e1t" : modern ? "DQt" : "$Zt") && spec.local.name === (refreshed ? "Ae" : latest ? "De" : "j")));
   if (!main || !react || !summary || !/^\.\/app-initial-[\w-]+\.js$/.test(main.source.value)) throw Error("Unsupported IDE directory-filter imports.");
-  if (!directoryFilter) return startupChat ? addStartupChat(source, modern, main, react, latest, refreshed, adapter, navigationExport) : source;
+  if (!directoryFilter && !pins) return startupChat ? addStartupChat(source, modern, main, react, latest, refreshed, adapter, navigationExport) : source;
   // Existing imports remain intact; only the row binding is renamed. Projects
   // are obtained from the same per-window native catalog as the IDE header.
   const rowLocal = adapter?.bindings.De ?? (refreshed ? "te" : latest ? "F" : modern ? "we" : "De");
@@ -198,7 +200,10 @@ function transformReviewedHeader(source, { directoryFilter = true, startupChat =
   for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
   let injected = `
 /* codex-ui-customizer:directory-filter:ide-header:v17 */
-import{_yn as __cucDirectoryProjects,ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc}from ${JSON.stringify(main.source.value)};
+import{${[
+    directoryFilter || startupChat ? "_yn as __cucDirectoryProjects" : null,
+    pins ? "ben as __cucDirectoryPinsQuery,LCt as __cucDirectorySetPin,ICt as __cucDirectoryInitPins,gen as __cucDirectoryPinHost,FTn as __cucDirectoryBridge,nbn as __cucDirectoryStateQuery,obn as __cucDirectoryUpdateState,Pwn as __cucDirectoryAwaitRpc" : null,
+  ].filter(Boolean).join(",")}}from ${JSON.stringify(main.source.value)};
 var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins,__cucDirectoryPinRefresh;
 function __cucDirectoryNoPinRefresh(){return ()=>{}}
 function __cucDirectoryUsePins(){
@@ -245,7 +250,7 @@ function __cucDirectoryGet(){
   __cucDirectoryPinRefresh=(__CUC_REFRESH_FACTORY__)({read:async()=>(await __cucDirectoryAwaitRpc(__cucDirectoryBridge.applicationState.read(__cucDirectoryPersistedPins.key))).value,decode:__cucDirectoryPersistedPins.read,window,document});
   let storage;try{storage=window.localStorage}catch{}
   __cucDirectoryPins=(__CUC_PINS_FACTORY__)(c(),y().jsx,__cucDirectoryUsePins,document.documentElement.lang.startsWith("ja"));
-  __cucDirectoryRuntime=(__CUC_SCOPE_FACTORY__)(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
+  __cucDirectoryRuntime=(__CUC_SCOPE_FACTORY__)(c(),y().jsx,${directoryFilter ? "()=>g(__cucDirectoryProjects)" : "()=>({})"},storage,window,document.documentElement.lang,__cucDirectoryPins,{directoryFilter:${directoryFilter}});
  }
  return __cucDirectoryRuntime;
 }
@@ -277,6 +282,28 @@ function De({__cucDirectorySummary:row,...props}){
  return y().jsxs("div",{"data-cuc-pin-row":row?.conversationId,style:{display:"flex",alignItems:"center",minWidth:0,width:"100%"},children:[y().jsx("div",{style:{flex:1,minWidth:0,overflow:"hidden"},children:y().jsx(__cucDirectoryNativeRow,{...props,titleSuffix:suffix})}),y().jsx(__cucDirectoryPins.Button,{row})]});
 }
 `;
+  if (!pins) {
+    const injectedAst = acorn.parse(injected, { ecmaVersion: "latest", sourceType: "module" });
+    const removals = new Set(["__cucDirectoryNoPinRefresh", "__cucDirectoryUsePins", "__cucDirectoryCurrentPin", "__cucDirectoryCurrentSavedPin"]);
+    const edits = [];
+    for (const node of injectedAst.body) {
+      if (node.type !== "FunctionDeclaration") continue;
+      if (removals.has(node.id.name)) edits.push([node.start, node.end, ""]);
+      if (node.id.name === "__cucDirectoryGet") edits.push([node.start, node.end, `
+function __cucDirectoryGet(){
+ if(!__cucDirectoryRuntime){
+  let storage;try{storage=window.localStorage}catch{}
+  __cucDirectoryPins={useOrdered:items=>items,Button:()=>null,Menu:()=>null};
+  __cucDirectoryRuntime=(__CUC_SCOPE_FACTORY__)(c(),y().jsx,()=>g(__cucDirectoryProjects),storage,window,document.documentElement.lang,__cucDirectoryPins);
+ }
+ return __cucDirectoryRuntime;
+}`]);
+    }
+    for (const [start, end, replacement] of edits.sort((a, b) => b[0] - a[0])) injected = injected.slice(0, start) + replacement + injected.slice(end);
+    injected = injected.replace("y().jsx(__cucDirectoryCurrentPin,{})", "null");
+    injected = injected.replace("var __cucDirectoryRuntime,__cucDirectoryPins,__cucDirectoryPersistedPins,__cucDirectoryPinRefresh;",
+      "var __cucDirectoryRuntime,__cucDirectoryPins;");
+  }
   if (modern) {
     // Rename only the adapter template. Serialized factories have independent
     // lexical scopes and must never be rewritten with minified native names.

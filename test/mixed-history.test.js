@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { fixture } = require("./helpers/file-links");
-const { DirectoryFilterManager } = require("../directory-filter");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 const reviewed = require("./fixtures/codex-mixed-26.1021.json");
 
 async function setup(t) {
@@ -46,14 +46,15 @@ test("split history follows the referenced header, wraps every native list and r
   assert.equal(await fs.readFile(files.header, "utf8"), sources.header);
 });
 
-test("split history refuses altered startup navigation while allowing popup-only Apply and Remove", async t => {
-  const { manager, sources, files, storageRoot } = await setup(t);
+test("split history applies popup controls when startup navigation is unavailable", async t => {
+  const { manager, sources, files } = await setup(t);
   const router = sources.router.replace("e?$t():Mt()", "e?Mt():$t()");
   assert.notEqual(router, sources.router);
   await fs.writeFile(files.router, router);
-  assert.equal((await manager.reconcile(true, true)).state, "unsupported");
-  await assert.rejects(fs.access(storageRoot), { code: "ENOENT" });
-  assert.equal((await manager.reconcile(true, false)).state, "reload-pending");
+  const result = await manager.reconcile(true, true);
+  assert.equal(result.features.directoryFilter.state, "reload-pending");
+  assert.equal(result.features.startupChat.state, "unsupported");
+  assert.equal((await manager.reconcile(true, false)).state, "applied");
   assert.doesNotMatch(await fs.readFile(files.header, "utf8"), /startup-chat:v1/);
   assert.equal((await manager.reconcile(false, false)).state, "reload-pending");
   assert.equal(await fs.readFile(files.header, "utf8"), sources.header);

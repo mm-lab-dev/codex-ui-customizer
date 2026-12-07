@@ -77,8 +77,12 @@ async function fileHash(file) {
 }
 
 async function checkerHash() {
-  const files = (await fs.readdir(ROOT)).filter(file => file.endsWith(".js") || ["package.json", "package-lock.json", "structural-profiles.json"].includes(file));
-  files.push("scripts/check-codex-compatibility.cjs");
+  const files = ["package.json", "package-lock.json", "scripts/check-codex-compatibility.cjs"];
+  const runtime = await fs.readdir(path.join(ROOT, "src"), { recursive: true, withFileTypes: true });
+  for (const entry of runtime) {
+    if (entry.isFile() && /\.(?:js|json)$/.test(entry.name))
+      files.push(path.relative(ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"));
+  }
   const digest = createHash("sha256");
   for (const file of files.sort()) { digest.update(file); digest.update(await fs.readFile(path.join(ROOT, file))); }
   return digest.digest("hex");
@@ -125,7 +129,7 @@ async function extractVsix(file, directory) {
           if (names.has(name)) throw Error(`Duplicate VSIX entry: ${name}`);
           names.add(name);
           total += entry.uncompressedSize;
-          if (entry.uncompressedSize > 128 * 1024 * 1024 || total > 512 * 1024 * 1024) throw Error("VSIX inspection data exceeds size limits.");
+          if (entry.uncompressedSize > 128 * 1024 * 1024 || total > 768 * 1024 * 1024) throw Error("VSIX inspection data exceeds size limits.");
           const output = path.resolve(directory, name);
           if (!within(directory, output)) throw Error("VSIX entry escapes extraction root.");
           await fs.mkdir(path.dirname(output), { recursive: true });
@@ -183,68 +187,96 @@ function loadCustomizer(extensionRoot, metadata, storageRoot, settings) {
   };
   const sandbox = { module: { exports: {} }, require: name => {
     if (name === "vscode") return vscode;
-    if (name === "./directory-filter") return { DirectoryFilterManager: class extends require("../directory-filter").DirectoryFilterManager {
+    if (name === "./features/history/directory-filter") return { DirectoryFilterManager: class extends require("../src/features/history/directory-filter").DirectoryFilterManager {
       constructor(options) { super({ ...options, storageRoot: path.join(storageRoot, "directory") }); }
     } };
-    if (name === "./plain-text-paste") return { PlainTextPasteManager: class extends require("../plain-text-paste").PlainTextPasteManager {
+    if (name === "./features/plain-text-paste/plain-text-paste") return { PlainTextPasteManager: class extends require("../src/features/plain-text-paste/plain-text-paste").PlainTextPasteManager {
       constructor(options) { super({ ...options, storageRoot: path.join(storageRoot, "paste") }); }
     } };
-    if (name === "./file-link-controller") return { installFileLinks: (api, context, options) => require("../file-link-controller").installFileLinks(api, context, {
+    if (name === "./features/file-links/file-link-controller") return { installFileLinks: (api, context, options) => require("../src/features/file-links/file-link-controller").installFileLinks(api, context, {
       ...options, managerOptions: { storageRoot: path.join(storageRoot, "links"), legacyRoot: path.join(storageRoot, "legacy") },
     }) };
-    if (name === "./customization-controller") return { installCustomizations: (api, context, options) => require("../customization-controller").installCustomizations(api, context, {
+    if (name === "./customization/customization-controller") return { installCustomizations: (api, context, options) => require("../src/customization/customization-controller").installCustomizations(api, context, {
       ...options, delay: 1e9, stateStoreOptions: { directory: path.join(storageRoot, "control") },
     }) };
-    return name.startsWith("./") ? require(path.join(ROOT, name)) : require(name);
+    return name.startsWith("./") ? require(path.join(ROOT, "src", name)) : require(name);
   } };
-  return fs.readFile(path.join(ROOT, "extension.js"), "utf8").then(source => {
+  return fs.readFile(path.join(ROOT, "src", "extension.js"), "utf8").then(source => {
     vm.runInNewContext(source, sandbox, { filename: "customizer-extension.js" });
     sandbox.module.exports.activate({ subscriptions: disposables, globalState: { get: key => state.get(key), update: async (key, value) => state.set(key, value) } });
     return { commands, messages, dispose: () => { for (const disposable of disposables) disposable?.dispose?.(); } };
   });
 }
 
-async function verifyGenerated(extensionRoot, metadata, startup) {
-  const { DirectoryFilterManager } = require("../directory-filter");
-  const manager = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: extensionRoot, packageJSON: metadata }) });
+async function verifyGenerated(extensionRoot, metadata, { directory, pins, startup, header, paste }) {
+  const getExtension = () => ({ extensionPath: extensionRoot, packageJSON: metadata });
+  if (paste) {
+    const manager = new (require("../src/features/plain-text-paste/plain-text-paste").PlainTextPasteManager)({ getExtension });
+    const entry = await manager.target();
+    const source = await fs.readFile(entry.file, "utf8");
+    acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+    if (!source.includes("codex-ui-customizer:plain-text-paste:start")) throw Error("Plain-text paste was not generated.");
+  }
+  if (!header) return;
+  const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
+  const manager = new DirectoryFilterManager({ getExtension });
   // Only resolve paths; never use this manager's default backup location.
   const target = await manager.target({ validateCatalog: false });
-  const source = await fs.readFile(target.file, "utf8");
-  const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
   const modules = new Map();
-  for (const node of ast.body.filter(node => node.type === "ImportDeclaration" && node.specifiers.some(spec => spec.local.name.startsWith("__cuc")))) {
-    const file = await fs.realpath(path.resolve(path.dirname(target.file), node.source.value));
-    if (!within(extensionRoot, file)) throw Error("Generated import escapes isolated extension.");
-    if (!modules.has(file)) {
-      const tree = acorn.parse(await fs.readFile(file, "utf8"), { ecmaVersion: "latest", sourceType: "module" });
-      modules.set(file, new Set(tree.body.filter(item => item.type === "ExportNamedDeclaration").flatMap(item => item.specifiers.map(spec => spec.exported.name))));
+  for (const asset of target.targets ?? [target]) {
+    const source = await fs.readFile(asset.file, "utf8");
+    const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+    for (const node of ast.body.filter(node => node.type === "ImportDeclaration" && node.specifiers.some(spec => spec.local.name.startsWith("__cuc")))) {
+      const file = await fs.realpath(path.resolve(path.dirname(asset.file), node.source.value));
+      if (!within(extensionRoot, file)) throw Error("Generated import escapes isolated extension.");
+      if (!modules.has(file)) {
+        const tree = acorn.parse(await fs.readFile(file, "utf8"), { ecmaVersion: "latest", sourceType: "module" });
+        modules.set(file, new Set(tree.body.filter(item => item.type === "ExportNamedDeclaration").flatMap(item => item.specifiers.map(spec => spec.exported.name))));
+      }
+      for (const spec of node.specifiers) if (spec.local.name.startsWith("__cuc") && !modules.get(file).has(spec.imported.name)) throw Error(`Missing generated native binding: ${spec.imported.name}`);
     }
-    for (const spec of node.specifiers) if (spec.local.name.startsWith("__cuc") && !modules.get(file).has(spec.imported.name)) throw Error(`Missing generated native binding: ${spec.imported.name}`);
+    if (startup !== source.includes("startup-chat:v1")) throw Error("Generated header does not match the startup chat setting.");
+    if (target.rspack && (directory || pins) !== source.includes("history-popup:v1")) throw Error("Generated Rspack header does not match the history popup setting.");
   }
-  if (startup && !source.includes("startup-chat:v1")) throw Error("Startup chat was not generated.");
-  const paste = new (require("../plain-text-paste").PlainTextPasteManager)({ getExtension: () => ({ extensionPath: extensionRoot, packageJSON: metadata }) });
-  const entry = await paste.target();
-  acorn.parse(await fs.readFile(entry.file, "utf8"), { ecmaVersion: "latest", sourceType: "module" });
 }
 
 async function checkExtension(extensionRoot, metadata, storageRoot) {
   if (!within(ROOT, await fs.realpath(extensionRoot)) || !within(ROOT, path.resolve(storageRoot))) throw Error("Compatibility checks must use isolated repository paths.");
+  const { discoverWebview } = require("../src/webview/webview-layout");
+  const layout = await discoverWebview(extensionRoot).then(({ kind, entryCount }) => ({ kind, entryCount }),
+    error => ({ kind: "unknown", reason: error.message }));
   const baseline = await treeHashes(extensionRoot), checks = [], messages = [];
-  const modes = [{ name: "combined", directory: true, startup: true }, { name: "directory-only", directory: true, startup: false }, { name: "startup-only", directory: false, startup: true }];
+  const modes = [
+    { name: "combined", directory: true, pins: true, startup: true },
+    { name: "directory-and-pins", directory: true, pins: true, startup: false },
+    { name: "directory-and-startup", directory: true, pins: false, startup: true },
+    { name: "pins-and-startup", directory: false, pins: true, startup: true },
+    { name: "directory-only", directory: true, pins: false, startup: false },
+    { name: "pins-only", directory: false, pins: true, startup: false },
+    { name: "startup-only", directory: false, pins: false, startup: true },
+  ];
   for (const mode of modes) {
-    const settings = { autoApply: false, "fileLinks.enabled": true, "plainTextPaste.enabled": true, "directoryFilter.enabled": mode.directory, "startupChat.enabled": mode.startup };
+    const settings = { autoApply: false, "fileLinks.enabled": true, "plainTextPaste.enabled": true,
+      "directoryFilter.enabled": mode.directory, "pins.enabled": mode.pins, "startupChat.enabled": mode.startup };
     const host = await loadCustomizer(extensionRoot, metadata, storageRoot, settings);
     try {
       const applied = await host.commands.get("codexUiCustomizer.apply")();
       if (!applied) throw Error("Apply did not return a status.");
-      for (const feature of ["css", "fileLinks", "plainTextPaste", "directoryFilter"]) {
+      for (const feature of ["css", "fileLinks", "plainTextPaste", "directoryFilter", "pins", "startupChat"]) {
         const status = applied[feature];
-        checks.push({ mode: mode.name, feature: feature === "directoryFilter" ? mode.startup ? "header/startup" : "header/directory" : feature,
-          ok: ["applied", "reload-pending", "official"].includes(status?.state), state: status?.state ?? "missing", reason: status?.reason ?? "No status returned." });
+        const selected = feature === "directoryFilter" ? mode.directory : feature === "pins" ? mode.pins : feature === "startupChat" ? mode.startup : true;
+        checks.push({ mode: mode.name, feature: feature === "directoryFilter" ? "header/directory" : feature === "startupChat" ? "header/startup" : feature,
+          ok: selected ? ["applied", "reload-pending", "official"].includes(status?.state) : status?.state === "unapplied",
+          state: status?.state ?? "missing", reason: status?.reason ?? "No status returned." });
       }
-      if (["applied", "reload-pending"].includes(applied.directoryFilter?.state) && ["applied", "reload-pending"].includes(applied.plainTextPaste?.state)) {
-        await verifyGenerated(extensionRoot, metadata, mode.startup);
-        checks.push({ mode: mode.name, feature: "generated-code", ok: true, state: "valid", reason: "Generated header imports resolve; header and paste entry parse." });
+      const directory = mode.directory && ["applied", "reload-pending"].includes(applied.directoryFilter?.state);
+      const pins = mode.pins && ["applied", "reload-pending"].includes(applied.pins?.state);
+      const startup = mode.startup && ["applied", "reload-pending"].includes(applied.startupChat?.state);
+      const header = directory || pins || startup;
+      const paste = ["applied", "reload-pending"].includes(applied.plainTextPaste?.state);
+      if (header || paste) {
+        await verifyGenerated(extensionRoot, metadata, { ...mode, directory, pins, startup, header, paste });
+        checks.push({ mode: mode.name, feature: "generated-code", ok: true, state: "valid", reason: "Generated modules parse and checked imports resolve." });
       }
       const installed = await treeHashes(extensionRoot);
       const again = await host.commands.get("codexUiCustomizer.apply")();
@@ -261,7 +293,7 @@ async function checkExtension(extensionRoot, metadata, storageRoot) {
     }
     if (checks.at(-1)?.feature === "restoration" && !checks.at(-1).ok) break;
   }
-  return { checks, messages };
+  return { checks, messages, layout };
 }
 
 async function diagnostics(extensionRoot, reportRoot) {
@@ -280,10 +312,52 @@ async function diagnostics(extensionRoot, reportRoot) {
   await fs.writeFile(path.join(reportRoot, "structure.json"), JSON.stringify(inventory, null, 2));
 }
 
-const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/[\r\n]/g, " ").slice(0, 1500);
+const cell = value => String(value ?? "").replace(/[<>]/g, char => char === "<" ? "&lt;" : "&gt;").replace(/\|/g, "\\|").replace(/[\r\n]/g, " ").slice(0, 1500);
+function compareReport(report, previous) {
+  const baseline = previous?.state === "compatible" && previous.target === report.target ? previous : null;
+  const sameLayout = report.layout && baseline?.layout
+    ? report.layout.kind === baseline.layout.kind && report.layout.entryCount === baseline.layout.entryCount : null;
+  const changes = [];
+  if (Array.isArray(baseline?.checks) && Array.isArray(report.checks)) {
+    const byCheck = new Map((report.checks ?? []).map(check => [JSON.stringify([check.mode, check.feature]), check]));
+    for (const check of baseline.checks ?? []) {
+      const key = JSON.stringify([check.mode, check.feature]), current = byCheck.get(key);
+      if (current?.state !== check.state || current?.ok !== check.ok)
+        changes.push({ mode: check.mode, feature: check.feature, before: check.state, after: current?.state ?? null });
+      byCheck.delete(key);
+    }
+    for (const check of byCheck.values())
+      changes.push({ mode: check.mode, feature: check.feature, before: null, after: check.state });
+  }
+  const failed = report.checks?.find(check => !check.ok);
+  const firstFailure = failed ? { phase: "feature-check", ...failed }
+    : report.error ? { phase: report.phase, state: report.state, reason: report.error } : null;
+  return {
+    ...report,
+    comparison: {
+      baseline: baseline ? { version: baseline.version, checkedAt: baseline.checkedAt, layout: baseline.layout } : null,
+      versionChanged: baseline && report.version ? report.version !== baseline.version : null,
+      layoutChanged: sameLayout === null ? null : !sameLayout,
+      checksCompared: Array.isArray(baseline?.checks) && Array.isArray(report.checks),
+      changes,
+    },
+    firstFailure,
+  };
+}
+
+const layoutLabel = layout => layout ? `${cell(layout.kind)}${layout.entryCount == null ? "" : ` (${layout.entryCount} entries)`}` : "unavailable";
 function summary(report) {
+  const { baseline, layoutChanged, checksCompared, changes = [] } = report.comparison ?? {};
+  const failure = report.firstFailure;
   return `## Codex compatibility: ${cell(report.target)}\n\n` +
     `Codex: **${cell(report.version ?? "unresolved")}** · Result: **${cell(report.state)}**\n\n` +
+    `WebView layout: ${layoutLabel(report.layout)}\n\n` +
+    (baseline ? `Last successful check: **${cell(baseline.version)}** · ${layoutLabel(baseline.layout)}${layoutChanged ? " → " + layoutLabel(report.layout) : ""}\n\n`
+      : "No successful baseline available for this target.\n\n") +
+    (failure ? `First failure: **${cell(failure.phase)}**${failure.feature ? ` (${cell(failure.mode)} / ${cell(failure.feature)})` : ""} · ${cell(failure.reason)}\n\n` : "") +
+    (changes.length ? "Checks changed since last success:\n\n" +
+      changes.map(change => `- ${cell(change.mode)} / ${cell(change.feature)}: ${cell(change.before ?? "not run")} → ${cell(change.after ?? "not run")}\n`).join("") + "\n"
+      : checksCompared ? "Check results match the last successful run.\n\n" : "") +
     (report.reused ? `Reused successful check from ${cell(report.checkedAt)} (same VSIX SHA-256 and checker fingerprint).\n\n` : "") +
     `VSIX SHA-256: \`${report.vsixSha256 ?? "unavailable"}\`\n\n` +
     `| Mode | Feature | Result | Details |\n|---|---|---|---|\n` +
@@ -292,7 +366,8 @@ function summary(report) {
     "\n\nThese are static compatibility and isolated Apply/Remove checks. They do not validate live VS Code UI, restart behavior, or an SSH connection.\n";
 }
 
-async function saveReport(directory, report) {
+async function saveReport(directory, raw, baseline) {
+  const report = compareReport(raw, baseline);
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(path.join(directory, "report.json"), JSON.stringify(report, null, 2));
   await fs.writeFile(path.join(directory, "summary.md"), summary(report));
@@ -306,23 +381,37 @@ async function main(args = process.argv.slice(2)) {
   const phase = ["resolve", "download", "check"].includes(args[0]) ? args.shift() : "run";
   const option = (name, fallback) => { const index = args.indexOf(name); return index < 0 ? fallback : args[index + 1]; };
   const target = option("--target", process.env.CODEX_COMPAT_TARGET ?? "linux-x64");
+  let requested = option("--version", process.env.CODEX_COMPAT_VERSION ?? "latest");
   if (!TARGETS.includes(target)) throw Error("Expected --target win32-x64, linux-x64 or darwin-arm64.");
   await fs.access(path.join(ROOT, ".git"));
   const directory = workspacePath(".tmp/codex-compatibility", target), reportRoot = path.join(directory, "report");
   const passedFile = workspacePath(".cache/codex-compatibility", target, "passed.json");
+  const baselineFile = workspacePath(".cache/codex-compatibility", target, "last-stable.json");
   await fs.mkdir(reportRoot, { recursive: true });
-  let release, input;
+  let release, input, baseline;
+  let step = "resolve";
+  async function readBaseline() {
+    if (requested !== "latest") return undefined;
+    try { return JSON.parse(await fs.readFile(baselineFile, "utf8")); }
+    catch (error) { if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error; }
+  }
   try {
+    baseline = await readBaseline();
     if (phase === "resolve" || phase === "run") {
       for (const entry of await fs.readdir(reportRoot, { withFileTypes: true })) if (entry.isFile()) await fs.unlink(path.join(reportRoot, entry.name));
-      release = await resolveRelease(target, option("--version", process.env.CODEX_COMPAT_VERSION ?? "latest"));
+      release = { ...await resolveRelease(target, requested), requested };
       await fs.writeFile(path.join(directory, "release.json"), JSON.stringify(release, null, 2));
       console.log(`Resolved Codex ${release.version} (${target})`);
-    } else release = JSON.parse(await fs.readFile(path.join(directory, "release.json"), "utf8"));
+    } else {
+      release = JSON.parse(await fs.readFile(path.join(directory, "release.json"), "utf8"));
+      requested = release.requested ?? requested;
+      baseline = await readBaseline();
+    }
     if (release.target !== target) throw Error("Resolved package target does not match this job.");
     if (phase === "resolve") return true;
     const archive = path.join(directory, "package.vsix");
     if (phase === "download" || phase === "run") {
+      step = "download";
       // A manually repeated all-in-one run may have an old package at this path.
       if (phase === "run") await fs.rm(archive, { force: true });
       await download(release, archive);
@@ -330,6 +419,7 @@ async function main(args = process.argv.slice(2)) {
       await fs.writeFile(path.join(directory, "input.json"), JSON.stringify(input, null, 2));
       console.log(`VSIX SHA-256: ${input.vsixSha256}`);
     } else {
+      step = "verify-input";
       input = JSON.parse(await fs.readFile(path.join(directory, "input.json"), "utf8"));
       if (input.vsixSha256 !== await fileHash(archive) || input.checkerSha256 !== await checkerHash() || input.version !== release.version || input.target !== target) throw Error("Cached input fingerprint does not match this run.");
     }
@@ -338,19 +428,28 @@ async function main(args = process.argv.slice(2)) {
     let previous;
     try { previous = JSON.parse(await fs.readFile(passedFile, "utf8")); } catch (error) { if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error; }
     if (!force && reusable(previous, input)) {
-      await saveReport(reportRoot, { ...previous, reused: true });
+      await saveReport(reportRoot, { ...previous, reused: true }, baseline ?? previous);
+      if (requested === "latest" && !baseline) await fs.writeFile(baselineFile, JSON.stringify(previous, null, 2));
       console.log("Reused successful compatibility result.");
       return true;
     }
+    step = "extract";
     const extraction = await fs.mkdtemp(path.join(directory, "inspection-"));
     const extensionRoot = await extractVsix(archive, extraction);
+    step = "validate-package";
     const metadata = await validatePackage(extensionRoot, release);
+    step = "feature-check";
     const result = await checkExtension(extensionRoot, metadata, path.join(extraction, "customizer-storage"));
     const compatible = result.checks.length > 0 && result.checks.every(check => check.ok);
-    const report = { ...input, state: compatible ? "compatible" : "incompatible", checkedAt: new Date().toISOString(), checks: result.checks };
-    await saveReport(reportRoot, report);
+    const report = { ...input, state: compatible ? "compatible" : "incompatible", checkedAt: new Date().toISOString(), layout: result.layout, checks: result.checks };
+    step = "save-report";
+    await saveReport(reportRoot, report, baseline);
     await fs.writeFile(path.join(reportRoot, "customizer.log"), result.messages.join("\n"));
-    if (compatible) { await fs.mkdir(path.dirname(passedFile), { recursive: true }); await fs.writeFile(passedFile, JSON.stringify(report, null, 2)); }
+    if (compatible) {
+      await fs.mkdir(path.dirname(passedFile), { recursive: true });
+      await fs.writeFile(passedFile, JSON.stringify(report, null, 2));
+      if (requested === "latest") await fs.writeFile(baselineFile, JSON.stringify(report, null, 2));
+    }
     else {
       try { await diagnostics(extensionRoot, reportRoot); }
       catch (error) { await fs.writeFile(path.join(reportRoot, "diagnostics-error.txt"), error.message); }
@@ -358,11 +457,11 @@ async function main(args = process.argv.slice(2)) {
     console.log(`${report.state}: Codex ${metadata.version} (${target}); ${result.checks.filter(check => check.ok).length}/${result.checks.length} checks passed.`);
     return compatible;
   } catch (error) {
-    await saveReport(reportRoot, { target, version: release?.version, ...input, state: "infrastructure-error", error: error.message, checkedAt: new Date().toISOString() });
+    await saveReport(reportRoot, { target, version: release?.version, ...input, state: "infrastructure-error", phase: step, error: error.message, checkedAt: new Date().toISOString() }, baseline);
     console.error(error.message);
     return false;
   }
 }
 
-module.exports = { selectRelease, selectedEntry, extractVsix, validatePackage, checkExtension, reusable, summary, main };
+module.exports = { selectRelease, selectedEntry, extractVsix, validatePackage, checkExtension, reusable, compareReport, summary, main };
 if (require.main === module) main().then(ok => { if (!ok) process.exitCode = 1; }).catch(error => { console.error(error.message); process.exitCode = 1; });

@@ -1,12 +1,12 @@
 "use strict";
-const { unsupportedStructureMessage } = require("./compatibility-message");
+const { unsupportedStructureMessage } = require("../../compatibility/compatibility-message");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
 const { analyze, transform, CURRENT_REVISION } = require("./file-link-transform");
-const { withOperationLock, assertOperationLock } = require("./operation-lock");
+const { withOperationLock, assertOperationLock } = require("../../customization/operation-lock");
 
 const hash = data => createHash("sha256").update(data).digest("hex");
 const within = (root, file) => {

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createPinRefresh } = require("../pin-refresh");
+const { createPinRefresh } = require("../src/features/history/runtime/pin-refresh");
 
 test("one refresh subscription updates both consumers and skips hidden polling", async () => {
   const window = new EventTarget(), document = new EventTarget();

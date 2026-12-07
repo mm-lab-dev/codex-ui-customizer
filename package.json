@@ -2,7 +2,7 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex Customizer (Unofficial)",
   "description": "Customize OpenAI's official Codex extension for VS Code: filter chats by folder, pin conversations, style messages, paste plain text, and open files.",
-  "version": "0.6.13",
+  "version": "0.6.18",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -31,6 +31,7 @@
         "codexUiCustomizer.fileLinks.enabled",
         "codexUiCustomizer.plainTextPaste.enabled",
         "codexUiCustomizer.directoryFilter.enabled",
+        "codexUiCustomizer.pins.enabled",
         "codexUiCustomizer.startupChat.enabled",
         "codexUiCustomizer.fileLinks.excludedExtensions",
         "codexUiCustomizer.userMessage.background",
@@ -40,7 +41,7 @@
       ]
     }
   },
-  "main": "./extension.js",
+  "main": "./src/extension.js",
   "activationEvents": [
     "onStartupFinished",
     "onCommand:codexUiCustomizer.apply",
@@ -81,7 +82,13 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Add all / cwd and saved pin controls. Some older Windows Codex builds use experimental controls in the history popup, with pins saved in the WebView profile. See the README for supported builds and feature scope. Run Apply, wait for completion, then reload."
+          "description": "Add the all / cwd conversation filter. Run Apply, wait for completion, then reload."
+        },
+        "codexUiCustomizer.pins.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Add saved pin controls independently of folder filtering. Run Apply, wait for completion, then reload."
         },
         "codexUiCustomizer.plainTextPaste.enabled": {
           "type": "boolean",

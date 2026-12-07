@@ -16,13 +16,13 @@ on:
   push:
     branches: [main]
     paths:
-      - '*.js'
+      - 'src/**'
       - 'package*.json'
       - 'scripts/check-codex-compatibility.cjs'
       - '.github/workflows/codex-compatibility.yml'
   pull_request:
     paths:
-      - '*.js'
+      - 'src/**'
       - 'package*.json'
       - 'scripts/check-codex-compatibility.cjs'
       - '.github/workflows/codex-compatibility.yml'
@@ -61,6 +61,13 @@ jobs:
         run: |
           mkdir -p .tmp
           npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        id: baseline
+        if: env.CODEX_COMPAT_VERSION == 'latest'
+        with:
+          path: .cache/codex-compatibility/${{ matrix.target }}/last-stable.json
+          key: codex-baseline-v1-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: codex-baseline-v1-${{ matrix.target }}-
       - name: Resolve current official Codex package
         run: node scripts/check-codex-compatibility.cjs resolve
       - uses: actions/cache/restore@v4
@@ -87,6 +94,13 @@ jobs:
         with:
           path: .cache/codex-compatibility/${{ matrix.target }}/passed.json
           key: codex-check-v1-${{ matrix.target }}-${{ hashFiles(format('.tmp/codex-compatibility/{0}/input.json', matrix.target)) }}
+      - uses: actions/cache/save@v4
+        if: >-
+          success() && github.event_name != 'pull_request' && env.CODEX_COMPAT_VERSION == 'latest' &&
+          (steps.passed.outputs.cache-hit != 'true' || steps.baseline.outputs.cache-matched-key == '')
+        with:
+          path: .cache/codex-compatibility/${{ matrix.target }}/last-stable.json
+          key: codex-baseline-v1-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Publish summary
         if: always()
         run: |

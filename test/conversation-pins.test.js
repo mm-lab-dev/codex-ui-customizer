@@ -2,8 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createConversationPins } = require("../conversation-pins");
-const { createHeaderDirectoryFilter } = require("../directory-filter-header");
+const { createConversationPins } = require("../src/features/history/runtime/conversation-pins");
+const { createHeaderDirectoryFilter } = require("../src/features/history/adapters/directory-filter-header");
 
 function setup({ data = { threadIds: [] }, set = async () => true, storage = new Map() } = {}) {
   const rows = { a: { conversationId: "a", hostId: "local", cwd: "/a" }, b: { conversationId: "b", hostId: "local", cwd: "/b" } };

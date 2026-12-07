@@ -1,11 +1,11 @@
 "use strict";
 
-const { CustomizationStore } = require("../../customization-store");
+const { CustomizationStore } = require("../../src/customization/customization-store");
 const directory = process.argv[2];
 const barrier = process.argv[3];
 const fs = require("node:fs");
 const path = require("node:path");
-const { STALE_MS } = require("../../operation-lock");
+const { STALE_MS } = require("../../src/customization/operation-lock");
 if (barrier) {
   const lock = path.join(directory, "operation.lock");
   let paused = false;

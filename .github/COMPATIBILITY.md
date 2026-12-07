@@ -22,8 +22,8 @@ it does not run the downloaded extension, native Codex binaries, or VS Code UI.
   entries, symlinks, and oversized archives.
 - Run the Customizer's actual Apply/Remove controller on the isolated files.
   Check CSS discovery, file-link transformation, plain-text paste, directory
-  filtering/pins, and startup chat. Exercise combined, directory-only, and
-  startup-only header modes.
+  filtering, pins, and startup chat separately. Exercise all seven nonempty
+  combinations of filtering, pins, and startup chat (63 checks in total).
 - Parse generated header/paste code and resolve the generated native imports.
   Repeat Apply to verify idempotence, then compare every inspected file's hash
   after Remove against its original hash.
@@ -38,13 +38,20 @@ as data, never evaluated or imported.
 The workflow caches VSIXs by resolved release metadata (version, platform, asset
 URL and update timestamp). Every downloaded/restored VSIX is SHA-256 hashed.
 Successful checks are cached by VSIX hash and a fingerprint of the checker,
-Customizer source, package metadata and lockfile. A changed package or checker
+the runtime files under `src/`, package metadata and lockfile. A changed package or checker
 requires a new check. Failures are never reused as successful results; temporary
 Marketplace failures are reported separately as `infrastructure-error`.
 
 Use the manual **force** input to run the checks again even if that exact input
 already passed. The summary explicitly identifies reused successes and their
 original check time. PRs may restore caches but do not save them.
+
+Latest-stable runs also keep a per-platform successful baseline. A failed run
+leaves this baseline in place. The summary shows the previous version, the
+detected WebView layout and entry count, changes in check results, and the first
+failure. A job that stops before feature checks reports the failed phase.
+Explicit version checks leave the latest-stable baseline alone. A missing or
+evicted baseline is reported as unavailable.
 
 Failures fail the job and use normal GitHub Actions notification settings.
 The workflow creates no issues, PRs, commits, tags, or releases and needs only
@@ -53,7 +60,8 @@ The workflow creates no issues, PRs, commits, tags, or releases and needs only
 Each matrix job publishes a summary and retains these artifacts for 14 days:
 
 - `report.json` and `summary.md`: selected version, VSIX/checker fingerprints,
-  per-feature/mode results, errors, and cache reuse.
+  per-feature/mode results, errors, and cache reuse. The JSON fields
+  `comparison` and `firstFailure` contain the same triage information.
 - `customizer.log`: Apply/Remove diagnostics.
 - On incompatibility, `structure.json`: module imports/exports and function
   hashes, plus the relevant original history-header source for investigation.
@@ -62,7 +70,22 @@ VSIXs, native executables, and full extracted extension trees are not uploaded.
 Downloaded-package structure checks do not establish live UI behavior, session
 restoration, or actual Remote-SSH operation. Keep those smoke tests separate.
 
+### Future draft PRs
+
+An AI-assisted follow-up can start from an `incompatible` report with a failed
+feature check. Extraction and download failures go to checker triage. Treat
+upstream code and reports as untrusted input. Run candidate edits in a separate
+checkout, verify the affected features and exact Remove restoration, then attach
+the reports to a draft PR for review. Keep PR write access separate from the
+compatibility workflow and leave merging and publishing to the maintainer.
+
 ## Local use
+
+The extension entry point is `src/extension.js`. Loading layouts live in
+`src/webview/`, shared structure checks in `src/compatibility/`, and Apply,
+Remove, and lock handling in `src/customization/`. Each feature has a directory
+under `src/features/`. History keeps its reviewed layouts in `adapters/` and
+its reusable behavior in `runtime/`.
 
 Use Node.js 22 and install dev dependencies with `npm ci --ignore-scripts`.
 For example:

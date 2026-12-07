@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const vm = require("node:vm");
 const { sourcePromise } = require("./helpers/file-links");
-const { transform } = require("../file-link-transform");
+const { transform } = require("../src/features/file-links/file-link-transform");
 
 async function openLink({ file = "repo/app.js", cwd = "/repo", exists = ["/repo/app.js"], type = 1, line } = {}) {
   const opened = [], calls = [], stats = [];

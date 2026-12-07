@@ -3,8 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const { installFileLinks } = require("../file-link-controller");
-const { REPORT_COMMAND, transform } = require("../file-link-transform");
+const { installFileLinks } = require("../src/features/file-links/file-link-controller");
+const { REPORT_COMMAND, transform } = require("../src/features/file-links/file-link-transform");
 const { fixture, sourcePromise } = require("./helpers/file-links");
 
 function host(f) {

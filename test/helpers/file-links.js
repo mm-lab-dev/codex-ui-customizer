@@ -4,8 +4,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
-const { FileLinkManager } = require("../../file-links");
-const { analyze } = require("../../file-link-transform");
+const { FileLinkManager } = require("../../src/features/file-links/file-links");
+const { analyze } = require("../../src/features/file-links/file-link-transform");
 
 const sourcePromise = fs.readFile(path.join(__dirname, "..", "fixtures", "codex-file-target.txt"), "utf8");
 

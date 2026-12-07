@@ -1,0 +1,4 @@
+function WJ(){let{isDataRoute:e}=QJ.useContext(EY);return e?LYt():_Yt()}
+function LYt(){let{router:e}=OYt(`useNavigate`),t=AYt(`useNavigate`),n=QJ.useRef(!1);return gYt(()=>{n.current=!0}),QJ.useCallback(async(r,i={})=>{gJ(n.current,xZt),n.current&&(typeof r==`number`?await e.navigate(r):await e.navigate(r,{fromRouteId:t,...i}))},[e,t])}
+function _Yt(){hJ(HJ(),`useNavigate() may be used only in the context of a <Router> component.`);let e=QJ.useContext(bY),{basename:t,navigator:n}=QJ.useContext(wY),{matches:r}=QJ.useContext(EY),{pathname:i}=UJ(),a=JSON.stringify(wJ(r)),o=QJ.useRef(!1);return gYt(()=>{o.current=!0}),QJ.useCallback((r,s={})=>{if(gJ(o.current,xZt),!o.current)return;if(typeof r==`number`){n.go(r);return}let c=TJ(r,JSON.parse(a),i,s.relative===`path`);e==null&&t!==`/`&&(c.pathname=c.pathname===`/`?t:uY([t,c.pathname])),(s.replace?n.replace:n.push)(c,s.state,s)},[t,n,a,i,e])}
+export{WJ as DR};

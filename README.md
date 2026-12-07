@@ -14,7 +14,7 @@ Customize OpenAI's official Codex extension for VS Code. Keep conversations orga
 
 Filtering works on history loaded by Codex; it does not fetch additional older chats. On builds with header controls, both the home preview and searchable history follow the selected scope.
 
-On the older Windows builds listed under [Compatibility and support](#compatibility-and-support), filtering and pins are available in the history popup. Pins stay in place and are saved in the WebView profile.
+On the builds marked as history-popup-only under [Compatibility and support](#compatibility-and-support), pins stay in place and are saved in the WebView profile.
 
 ## Improve everyday editing
 
@@ -38,7 +38,8 @@ Message styling, folder filtering/pins, plain-text paste, and automatic applicat
 
 | Setting (`codexUiCustomizer.` prefix) | Default | Purpose |
 |---|---|---|
-| `directoryFilter.enabled` | `true` | Folder scope and persistent pins |
+| `directoryFilter.enabled` | `true` | Folder scope |
+| `pins.enabled` | `true` | Persistent pins |
 | `startupChat.enabled` | `false` | Open the most recently active cwd chat at startup |
 | `plainTextPaste.enabled` | `true` | Ctrl+Shift+V plain-text paste |
 | `fileLinks.enabled` | `false` | VS Code file opening |
@@ -78,7 +79,7 @@ Run **Codex Customizer: Apply**, wait for completion, then reload the window.
 - Keep a chat that Codex has already restored. Explicitly opened panels, drafts, and your clicks or typing take priority over automatic opening.
 - Choose once during startup. New activity in the list does not switch away from the chat you are reading. If startup data is unavailable for 30 seconds, skip automatic opening.
 
-Startup chat opening supports **Codex 26.1120.50957**, **26.1123.91003 / 26.1123.92249**, and the older Windows builds listed under [Compatibility and support](#compatibility-and-support). To turn it off, set the option to `false`, run **Apply**, and reload. **Remove** also disables the installed startup behavior.
+See [Compatibility and support](#compatibility-and-support) for supported versions. To turn startup chat off, set the option to `false`, run **Apply**, and reload. **Remove** also disables the installed startup behavior.
 
 ## Restore and troubleshoot
 
@@ -105,10 +106,11 @@ If Apply or Remove reports that another operation is still holding a lock, wait 
 | Codex version | Folder filtering and pins | Startup chat |
 | --- | --- | --- |
 | 26.1111.21308 | Header and history | — |
-| 26.1120.50957, 26.1123.91003, 26.1123.92249 | Header and history | Supported |
+| 26.1120.50957, 26.1123.91003, 26.1123.92249, 26.1123.101703 | Header and history | Supported |
+| 26.1201.41126 | Home list and history popup (experimental) | Supported |
 | Windows 26.1007.21434, 26.1021.22027, 26.1106.51428, 26.1117.31558, 26.1117.41037 | History popup only (experimental) | Supported |
 
-- **Unsupported version** — Compatibility depends on Codex's internal structure. Check both extensions for updates, then run **Apply** and reload. Use **Show Target and Status** to see why a feature could not be applied.
+- **Compatibility** — Each feature is checked independently; supported features still apply when another is unsupported. Check for updates, then run **Apply** and reload. **Show Target and Status** explains each result.
 - **Remote-SSH** — Settings and pins are stored on the SSH host. Operation was reported on 26.1123.91003 after an extension host restart. If a reinstall still shows the previous behavior, run **Developer: Restart Extension Host**, then **Apply**.
 - **Report an issue** — Include both extension versions, the host type, and status output. Omit conversation content and credentials. [GitHub Issues](https://github.com/mm-lab-dev/codex-ui-customizer/issues)
 

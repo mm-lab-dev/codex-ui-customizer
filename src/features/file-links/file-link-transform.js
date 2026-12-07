@@ -54,6 +54,26 @@ function same(template, actual, names, identifier = true) {
 }
 
 const originalAst = parse(`(${ORIGINAL})`).body[0].expression;
+const nativeOpenAst = parse(`(${ORIGINAL.replace("let doc=", 'if(line==null&&!/\\.vsix$/i.test(uri.path)){let stat=await api.workspace.fs.stat(uri);return isFile(stat.type)?(await api.commands.executeCommand("vscode.open",uri,{preview:!1}),!0):!1}let doc=')})`).body[0].expression;
+
+function importsVscode(program, name) {
+  const imports = program.body.filter(n => n.type === "VariableDeclaration").flatMap(n => n.declarations)
+    .filter(n => n.id.name === name);
+  if (imports.length !== 1) return false;
+  let init = imports[0].init;
+  if (init?.type === "CallExpression" && init.arguments.length === 1 &&
+      init.arguments[0]?.type === "CallExpression") init = init.arguments[0];
+  return init?.type === "CallExpression" && init.callee?.name === "require" &&
+    init.arguments.length === 1 && init.arguments[0]?.value === "vscode";
+}
+
+function usesNativeFilePredicate(program, name) {
+  const helpers = program.body.filter(statement => statement.type === "FunctionDeclaration" && statement.id.name === name);
+  const names = new Map();
+  return helpers.length === 1 &&
+    same(parse("function verify(type){return(type&api.FileType.File)!==0}").body[0], helpers[0], names) &&
+    importsVscode(program, names.get("api"));
+}
 
 function command(node, value) {
   return node?.type === "AwaitExpression" && node.argument?.type === "CallExpression" &&
@@ -123,16 +143,9 @@ function bindingContext(node, ancestors, names) {
   if (program.body.some(statement =>
     statement.type === "VariableDeclaration" ? statement.declarations.some(declaration => boundNames(declaration.id).some(name => ["Math", "Array"].includes(name))) :
       ["FunctionDeclaration", "ClassDeclaration"].includes(statement.type) && ["Math", "Array"].includes(statement.id?.name))) return null;
-  const imports = program.body.filter(n => n.type === "VariableDeclaration").flatMap(n => n.declarations)
-    .filter(n => n.id.name === names.get("api"));
-  if (imports.length !== 1) return null;
-  let init = imports[0].init;
-  if (init?.type === "CallExpression" && init.arguments.length === 1 &&
-      init.arguments[0]?.type === "CallExpression") init = init.arguments[0];
-  if (init?.type !== "CallExpression" || init.callee?.name !== "require" ||
-      init.arguments.length !== 1 || init.arguments[0]?.value !== "vscode") return null;
+  if (!importsVscode(program, names.get("api")) || names.has("isFile") && !usesNativeFilePredicate(program, names.get("isFile"))) return null;
   const protectedNames = new Set([names.get("api"), "Math", "Array", names.get("fileManager"),
-    names.get("line"), names.get("column"), params.get("line"), params.get("column")]);
+    names.get("line"), names.get("column"), params.get("line"), params.get("column"), names.get("isFile")]);
   const knownDeclarations = new Set([names.get("fileManager"), names.get("line"), names.get("column")]
     .map(name => declaration(name)));
   let shadow = false;
@@ -241,8 +254,12 @@ function analyze(source) {
   for (const kind of ["unpatched", "legacy", "managed", "checked", "previous", "official"]) {
     const stripped = structuredClone(node);
     if (kind !== "unpatched") stripped.body.body[0].block.body.splice(1, 1);
-    const names = new Map();
-    if (!same(originalAst, stripped, names)) continue;
+    let names = new Map();
+    if (!same(originalAst, stripped, names)) {
+      if (["legacy", "checked", "previous", "official"].includes(kind)) continue;
+      names = new Map();
+      if (!same(nativeOpenAst, stripped, names)) continue;
+    }
     const context = bindingContext(node, ancestors, names);
     if (!context) continue;
     const insertion = statements[0].end;

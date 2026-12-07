@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { fixture } = require("./helpers/file-links");
-const { withOperationLock, inspectOperationLock, assertOperationLock, recoverLegacyOperationLock, STALE_MS } = require("../operation-lock");
+const { withOperationLock, inspectOperationLock, assertOperationLock, recoverLegacyOperationLock, STALE_MS } = require("../src/customization/operation-lock");
 
 test("the directory lease excludes old wx writers and exposes host diagnostics", async t => {
   const f = await fixture(t), directory = path.join(f.root, "control");
@@ -33,7 +33,7 @@ test("replacement invalidates a lease and release preserves the successor's dire
 
 test("an expired lease refuses further state writes before touching the destination", async t => {
   const f = await fixture(t), directory = path.join(f.root, "control");
-  const { CustomizationStore } = require("../customization-store");
+  const { CustomizationStore } = require("../src/customization/customization-store");
   const store = new CustomizationStore({ directory });
   await store.withLock(control => control.write(true));
   await assert.rejects(store.withLock(async control => {

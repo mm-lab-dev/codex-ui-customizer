@@ -4,8 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { FileLinkManager, hash } = require("../file-links");
-const { analyze, transform, CURRENT_REVISION } = require("../file-link-transform");
+const { FileLinkManager, hash } = require("../src/features/file-links/file-links");
+const { analyze, transform, CURRENT_REVISION } = require("../src/features/file-links/file-link-transform");
 const { fixture, sourcePromise } = require("./helpers/file-links");
 
 test("apply backs up the original; repeated events do not rewrite; reload is recognized", async t => {

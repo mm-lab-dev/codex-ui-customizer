@@ -2,7 +2,7 @@
 
 const acorn = require("acorn");
 const { createHash } = require("node:crypto");
-const { fingerprint } = require("./structural-match");
+const { fingerprint } = require("../../../compatibility/structural-match");
 const { exportedBindings, projectCandidates, reactFactoryFromInitializer } = require("./directory-filter-structure");
 const workspaceShape = require("./structural-profiles.json")[0].catalogPatterns.projects.hash;
 

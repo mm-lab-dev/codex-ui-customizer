@@ -2,6 +2,31 @@
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { discoverWebview } = require("../../webview/webview-layout");
+
+const INLINE_START = '\n<style id="codex-ui-customizer-message-style" data-cuc-hash="';
+const INLINE_END = "\n</style>\n";
+const styleHash = value => createHash("sha256").update(value).digest("hex");
+
+function rewriteInlineStyle(html, style) {
+  const starts = html.split(INLINE_START);
+  if (starts.length > 2 || html.split("codex-ui-customizer-message-style").length !== starts.length)
+    throw Error("Conflicting Customizer style block in WebView HTML.");
+  if (starts.length === 2) {
+    const end = starts[1].indexOf(INLINE_END);
+    const header = /^([a-f0-9]{64})">\n/.exec(starts[1]);
+    if (!header || end < header[0].length || styleHash(starts[1].slice(header[0].length, end)) !== header[1])
+      throw Error("Unrecognized Customizer style block in WebView HTML.");
+    html = starts[0] + starts[1].slice(end + INLINE_END.length);
+  }
+  if (style == null) return html;
+  const tags = [...html.matchAll(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/head\s*>/gi)];
+  const heads = tags.filter(tag => /^<\/head\s*>$/i.test(tag[0]));
+  if (heads.length !== 1) throw Error("Unsupported WebView: expected one HTML head for the Customizer style.");
+  const { index } = heads[0];
+  return html.slice(0, index) + INLINE_START + `${styleHash(style)}">\n` + style + INLINE_END + html.slice(index);
+}
 
 function decodeAttribute(value) {
   const entities = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
@@ -53,7 +78,7 @@ function getStylesheetReferences(html) {
     references.push(attributes.href);
   }
   if (references.length === 0) {
-    throw new Error("No explicit stylesheet links found in webview/index.html; no CSS files will be changed.");
+    throw Object.assign(new Error("No explicit stylesheet links found in webview/index.html; no CSS files will be changed."), { missingStylesheets: true });
   }
   return references;
 }
@@ -72,6 +97,13 @@ async function discoverCssTargets(extensionPath) {
   try {
     references = getStylesheetReferences(html);
   } catch (error) {
+    if (error.missingStylesheets) {
+      const layout = await discoverWebview(extensionPath).catch(reason => {
+        if (reason.code === "ENOENT" || /^Unsupported WebView/.test(reason.message)) return null;
+        throw reason;
+      });
+      if (layout?.entry.loadsAsyncStyles) return { htmlFile: layout.htmlFile, inline: true, targets: [], cssFiles: [] };
+    }
     error.code = "UNSUPPORTED_CSS_STRUCTURE";
     throw error;
   }
@@ -111,4 +143,4 @@ async function discoverCssTargets(extensionPath) {
   return { htmlFile, targets, cssFiles: targets.map(({ file }) => file) };
 }
 
-module.exports = { discoverCssTargets, getStylesheetReferences };
+module.exports = { discoverCssTargets, getStylesheetReferences, rewriteInlineStyle };

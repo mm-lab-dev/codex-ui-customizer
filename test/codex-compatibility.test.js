@@ -7,7 +7,7 @@ const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const { createWriteStream } = require("node:fs");
 const yazl = require("yazl");
-const { selectRelease, selectedEntry, extractVsix, validatePackage, checkExtension, reusable, summary } = require("../scripts/check-codex-compatibility.cjs");
+const { selectRelease, selectedEntry, extractVsix, validatePackage, checkExtension, reusable, compareReport, summary } = require("../scripts/check-codex-compatibility.cjs");
 
 const asset = "Microsoft.VisualStudio.Services.VSIXPackage";
 function release(version, targetPlatform, preRelease = false) {
@@ -110,12 +110,13 @@ test("package identity and platform must match resolved Marketplace release", as
   await assert.rejects(validatePackage(f.extensionRoot, { ...expected, packageTarget: "win32-x64" }), /target mismatch/);
 });
 
-test("compatibility checker exercises real Apply/Remove, generated imports and three feature modes", async t => {
+test("compatibility checker exercises every history feature combination and exact restoration", async t => {
   const f = await fixture(t);
   const result = await checkExtension(f.extensionRoot, f.metadata, path.join(f.root, "storage"));
-  assert.equal(result.checks.length, 21);
+  assert.equal(result.checks.length, 63);
+  assert.deepEqual(result.layout, { kind: "single-entry", entryCount: 1 });
   assert.deepEqual(result.checks.filter(check => !check.ok), []);
-  assert.equal(result.checks.filter(check => check.feature === "restoration" && check.state === "exact").length, 3);
+  assert.equal(result.checks.filter(check => check.feature === "restoration" && check.state === "exact").length, 7);
   assert.ok(result.messages.some(line => line.includes("Settings startupChat.enabled: true")));
 });
 
@@ -125,8 +126,8 @@ test("unknown upstream structure fails while independent features run and restor
   await fs.writeFile(file, source);
   const result = await checkExtension(f.extensionRoot, f.metadata, path.join(f.root, "storage"));
   const failed = result.checks.filter(check => !check.ok);
-  assert.equal(failed.length, 3);
-  assert.ok(failed.every(check => check.feature.startsWith("header/") && check.state === "unsupported"));
+  assert.equal(failed.length, 12);
+  assert.ok(failed.every(check => (check.feature.startsWith("header/") || check.feature === "pins") && check.state === "unsupported"));
   assert.ok(result.checks.filter(check => check.feature === "css").every(check => check.ok));
   assert.ok(result.checks.filter(check => check.feature === "restoration").every(check => check.ok));
   assert.equal(await fs.readFile(file, "utf8"), source);
@@ -139,4 +140,42 @@ test("summary distinguishes retrieval errors from unsupported structure and mark
   const passed = summary({ target: "linux-x64", state: "compatible", reused: true, checkedAt: "earlier", vsixSha256: "hash" });
   assert.match(passed, /Reused successful check/);
   assert.match(passed, /do not validate live VS Code UI/);
+});
+
+test("reports changed layout and checks against the last successful target without comparing diagnostic text", () => {
+  const target = "win32-x64", mode = "combined";
+  const before = { target, version: "26.1123.92249", state: "compatible", layout: { kind: "single-entry", entryCount: 1 },
+    checks: [
+      { mode, feature: "css", state: "applied", ok: true, reason: "Old path" },
+      { mode, feature: "header/startup", state: "reload-pending", ok: true },
+      { mode, feature: "generated-code", state: "valid", ok: true },
+    ] };
+  const after = { target, version: "26.1201.41126", state: "incompatible", layout: { kind: "rspack", entryCount: 4 },
+    checks: [
+      { mode, feature: "css", state: "applied", ok: true, reason: "New path" },
+      { mode, feature: "header/startup", state: "unsupported", ok: false, reason: "Missing <header>" },
+    ] };
+  const report = compareReport(after, before);
+  assert.equal(report.comparison.versionChanged, true);
+  assert.equal(report.comparison.layoutChanged, true);
+  assert.deepEqual(report.comparison.changes, [
+    { mode, feature: "header/startup", before: "reload-pending", after: "unsupported" },
+    { mode, feature: "generated-code", before: "valid", after: null },
+  ]);
+  assert.equal(report.firstFailure.feature, "header/startup");
+  assert.match(summary(report), /single-entry \(1 entries\) → rspack \(4 entries\)/);
+  assert.match(summary(report), /First failure.*Missing &lt;header&gt;/);
+  assert.equal(compareReport(after, { ...before, target: "linux-x64" }).comparison.baseline, null);
+});
+
+test("an extraction failure records its phase without treating unchecked features as regressions", () => {
+  const target = "linux-x64";
+  const before = { target, version: "26.1123.92249", state: "compatible", checks: [{ mode: "combined", feature: "css", ok: true, state: "applied" }] };
+  const report = compareReport({ target, version: "26.1201.41126", state: "infrastructure-error", phase: "extract", error: "VSIX inspection data exceeds size limits." }, before);
+  assert.equal(report.comparison.versionChanged, true);
+  assert.equal(report.comparison.layoutChanged, null);
+  assert.equal(report.comparison.checksCompared, false);
+  assert.deepEqual(report.comparison.changes, []);
+  assert.equal(report.firstFailure.phase, "extract");
+  assert.match(summary(report), /First failure: \*\*extract\*\*/);
 });

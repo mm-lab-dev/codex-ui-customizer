@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createPersistentPinState } = require("../persistent-pin-state");
+const { createPersistentPinState } = require("../src/features/history/runtime/persistent-pin-state");
 const { fixture } = require("./helpers/file-links");
 
 test("persistent pins survive JSON storage and preserve separate execution hosts", () => {

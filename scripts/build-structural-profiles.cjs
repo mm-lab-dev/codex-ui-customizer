@@ -5,8 +5,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const acorn = require("acorn");
-const { fingerprint } = require("../structural-match");
-const { reactFactoryFromInitializer, provenBindings } = require("../directory-filter-structure");
+const { fingerprint } = require("../src/compatibility/structural-match");
+const { reactFactoryFromInitializer, provenBindings } = require("../src/features/history/adapters/directory-filter-structure");
 const root = path.resolve(__dirname, "..");
 const parse = source => acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
 const read = name => fs.readFileSync(path.join(root, "test/fixtures", name), "utf8");
@@ -41,15 +41,18 @@ for (const variant of variants) {
   variant.catalogPatterns = { projects: fingerprint(project) };
   for (const [role, name] of Object.entries(variant.catalogFunctions)) variant.catalogPatterns[role] = fingerprint(catalog.body.find(n => n.id?.name === name));
   variant.catalogRenamable = provenBindings(catalog, [project, ...Object.values(variant.catalogFunctions).map(name => catalog.body.find(n => n.id?.name === name))]);
-  const router = variant.id === "26.1120" ? parse("function WJ(){let{isDataRoute:e}=QJ.useContext(EY);return e?LYt():_Yt()}\nexport{WJ as DR};") : parse(read(`codex-ide-router-${variant.id}.txt`));
+  const router = parse(read(`codex-ide-router-${variant.id}.txt`));
   const navigation = router.body.find(n => n.type === "FunctionDeclaration");
   variant.navigationName = navigation.id.name;
   variant.navigationPattern = fingerprint(navigation);
-  if (variant.id === "26.1123.92249") variant.navigationGraph = Object.fromEntries([["data", "CXt"], ["plain", "rXt"], ["hook", "AJ"]].map(([role, name]) => [role, fingerprint(router.body.find(n => n.id?.name === name))]));
+  const branch = navigation.body.body.find(node => node.type === "ReturnStatement").argument;
+  const navigationRoles = { data: branch.consequent.callee.name, plain: branch.alternate.callee.name, hook: navigation.id.name };
+  variant.navigationGraph = Object.fromEntries(Object.entries(navigationRoles).map(([role, name]) =>
+    [role, fingerprint(router.body.find(node => node.id?.name === name))]));
   variant.navigationRenamable = provenBindings(router, router.body.filter(node => node.type === "FunctionDeclaration"));
   // Query/identity imports must also be represented by the matched graph.
   const captured = new Set(Object.values(variant.header).flatMap(p => p.globals));
   for (const name of [...Object.values(variant.bindings), variant.query]) if (!captured.has(name)) throw Error(`Uncovered header binding: ${variant.id}/${name}`);
 }
-fs.writeFileSync(path.join(root, "structural-profiles.json"), JSON.stringify(variants, null, 2) + "\n");
+fs.writeFileSync(path.join(root, "src", "features", "history", "adapters", "structural-profiles.json"), JSON.stringify(variants, null, 2) + "\n");
 console.log(`Built ${variants.length} reviewed structural profiles.`);

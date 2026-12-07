@@ -1,4 +1,17 @@
-# Release 0.6.13
+# Release 0.6.14
+
+Adds support for Codex 26.1201.41126. The Windows x64, Linux x64, and macOS arm64
+packages each passed all 21 isolated Apply/Remove checks. Popup controls and
+startup chat were tested with mocked services in a VS Code WebView.
+
+A clean install passed all 211 tests. `npm audit` reported zero vulnerabilities.
+The VSIX contains 89 entries, including all 31 runtime files. An isolated VS Code
+profile installed and activated it and verified its user commands.
+
+Artifacts are `dist/codex-customizer-0.6.14.vsix` and its `.sha256` sidecar.
+Hosted GitHub Actions and signed-in Codex UI checks are pending.
+
+## Release 0.6.13
 
 Windows Codex 26.1007.21434, 26.1021.22027, and 26.1106.51428 support local and
 cloud history pins in the popup and independent startup chat. The split 26.1021
@@ -174,7 +187,7 @@ New-Item -ItemType Directory -Force .tmp, dist | Out-Null
 npm ci
 npm test
 npm audit
-npm run package -- --out dist/codex-customizer-0.6.13.vsix
+npm run package -- --out dist/codex-customizer-0.6.14.vsix
 ```
 
 Check package version, README image links, included assets, and exclusion of tests,

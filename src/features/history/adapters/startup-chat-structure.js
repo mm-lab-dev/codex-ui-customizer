@@ -3,7 +3,7 @@
 const acorn = require("acorn");
 const { createHash } = require("node:crypto");
 const profiles = require("./structural-profiles.json");
-const { fingerprint, matchProfile } = require("./structural-match");
+const { fingerprint, matchProfile } = require("../../../compatibility/structural-match");
 const { discoverHeader, exportedBindings, projectCandidates, reactFactoryFromInitializer } = require("./directory-filter-structure");
 
 function parse(source) {

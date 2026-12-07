@@ -3,20 +3,12 @@
 const acorn = require("acorn");
 const { createHash } = require("node:crypto");
 const profiles = require("./structural-profiles.json");
-const { fingerprint, matchProfile } = require("./structural-match");
-const { analyzeBindings } = require("./binding-scopes");
+const { fingerprint, matchProfile } = require("../../../compatibility/structural-match");
+const { analyzeBindings } = require("../../../compatibility/binding-scopes");
+const { visit } = require("../../../compatibility/visit");
 const parse = source => acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
 const catalogCache = new Map();
 const navigationCache = new Map();
-
-function visit(node, callback) {
-  if (!node || typeof node !== "object") return;
-  if (node.type) callback(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(child => visit(child, callback));
-    else if (value?.type) visit(value, callback);
-  }
-}
 
 function exportedBindings(ast) {
   const result = new Map();
@@ -90,19 +82,23 @@ function projectCandidates(ast, exports) {
   return nodes;
 }
 
-function discoverCatalog(source) {
-  const key = createHash("sha256").update(source).digest("hex");
+function discoverCatalog(source, { directoryFilter = true, pins = true } = {}) {
+  const key = directoryFilter + ":" + pins + ":" + createHash("sha256").update(source).digest("hex");
   if (catalogCache.has(key)) return catalogCache.get(key);
-  const ast = parse(source), exports = exportedBindings(ast);
+  let ast;
+  try { ast = parse(source); } catch { throw Error("Unsupported IDE workspace/pin module syntax."); }
+  const exports = exportedBindings(ast);
   const nodes = ast.body.filter(n => n.type === "FunctionDeclaration").map(node => ({ node, signature: fingerprint(node) }));
   nodes.push(...projectCandidates(ast, exports));
   const results = [];
   for (const profile of profiles) {
-    const match = matchProfile(nodes, profile.catalogPatterns, profile.catalogRenamable);
+    const patterns = Object.fromEntries(Object.entries(profile.catalogPatterns).filter(([role]) => role === "projects" ? directoryFilter : pins));
+    const match = matchProfile(nodes, patterns, profile.catalogRenamable);
     if (!match) continue;
     const roles = {};
     let valid = true;
     for (const [role, reference] of Object.entries(profile.catalog)) {
+      if (role === "projects" ? !directoryFilter : !pins) continue;
       const actual = match.bindings[reference], aliases = exports.get(actual);
       if (!aliases || aliases.length !== 1) { valid = false; break; }
       roles[role] = aliases[0];
@@ -196,4 +192,4 @@ function discoverNavigation(source) {
 }
 
 const reviewedHeader = id => profiles.find(profile => profile.id === id);
-module.exports = { discoverCatalog, discoverHeader, discoverNavigation, reviewedCatalog, reviewedHeader, reactFactoryFromInitializer, provenBindings, exportedBindings, projectCandidates, visit };
+module.exports = { discoverCatalog, discoverHeader, discoverNavigation, reviewedCatalog, reviewedHeader, reactFactoryFromInitializer, provenBindings, exportedBindings, projectCandidates };

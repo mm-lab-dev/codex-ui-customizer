@@ -6,8 +6,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { FileLinkManager, hash } = require("../file-links");
-const { analyze, transform } = require("../file-link-transform");
+const { FileLinkManager, hash } = require("../src/features/file-links/file-links");
+const { analyze, transform } = require("../src/features/file-links/file-link-transform");
 
 async function main() {
   const args = process.argv.slice(2);

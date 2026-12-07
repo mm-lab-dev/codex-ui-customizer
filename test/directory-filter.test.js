@@ -7,8 +7,8 @@ const path = require("node:path");
 const acorn = require("acorn");
 const { fixture } = require("./helpers/file-links");
 const { loadExtension } = require("./helpers/extension-host");
-const { createDirectoryFilterRuntime, transformDirectoryFilter, DirectoryFilterManager } = require("../directory-filter");
-const { transformHeader } = require("../directory-filter-header");
+const { createDirectoryFilterRuntime, transformDirectoryFilter, DirectoryFilterManager } = require("../src/features/history/directory-filter");
+const { transformHeader } = require("../src/features/history/adapters/directory-filter-header");
 
 const sourcePromise = fs.readFile(path.join(__dirname, "fixtures", "codex-directory-filter.txt"), "utf8");
 const headerPromise = fs.readFile(path.join(__dirname, "fixtures", "codex-ide-header.txt"), "utf8");
@@ -29,7 +29,7 @@ test("26.1123.92249 uses reviewed row identity, full thread state and selected p
   const context = { e: fn => fn, Q: {}, $o: {}, qg: {}, nm: () => ({ raw: true }), K: (_, select) => ({ select }), Hp: noop,
     n1e: noop, W: noop, hi: noop, u_: noop, c_: noop, Tbt: noop, $: noop, Jg: noop, Ky: noop, kbt: (_, value) => value, Kn: noop };
   const queries = require("node:vm").runInNewContext(`var Yy,Nbt;${catalog.slice(selector.start, selector.end)};${catalog.slice(initializer.start, initializer.end)};Xy();({raw:Yy,selected:Nbt})`, context);
-  const pins = require("../persistent-pin-state").createPersistentPinState();
+  const pins = require("../src/features/history/runtime/persistent-pin-state").createPersistentPinState();
   const row = { conversationId: "saved", hostId: "local" };
   for (const value of [null, pins.update(null, row, true), pins.update(null, row, false)]) {
     const raw = { data: { value }, isPending: false, isError: false };
@@ -61,7 +61,7 @@ test("26.1123 adapter uses reviewed native row, full thread state and value-sele
   const context = { e: fn => fn, Q: {}, yd: {}, Fg: {}, Qp: () => ({ raw: true }), up: (_, select) => ({ select }), Vp: noop,
     n1e: noop, K: noop, Qi: noop, Qg: noop, Xg: noop, Nbt: noop, $: noop, Ig: noop, Ry: noop, Ibt: (_, value) => value };
   const queries = require("node:vm").runInNewContext(`var Vy,Vbt;${catalog.slice(initializer.start, initializer.end)};Hy();({raw:Vy,selected:${exported.local.name}})`, context);
-  const pins = require("../persistent-pin-state").createPersistentPinState();
+  const pins = require("../src/features/history/runtime/persistent-pin-state").createPersistentPinState();
   for (const value of [null, { pins: [{ conversationId: "saved", hostId: "local" }] }]) {
     const raw = { data: { value }, isPending: false, isError: false };
     const get = atom => atom === queries.raw ? raw : atom.select(pins.key, { get });
@@ -94,7 +94,7 @@ test("26.1120 reviewed header transforms with native bindings and rejects upstre
 });
 
 function createHeaderFactorySource() {
-  return require("../directory-filter-header").createHeaderDirectoryFilter.toString();
+  return require("../src/features/history/adapters/directory-filter-header").createHeaderDirectoryFilter.toString();
 }
 
 test("native bulk unpin reads all saved IDs, deduplicates hosts and verifies the result", async () => {
@@ -108,7 +108,7 @@ test("native bulk unpin reads all saved IDs, deduplicates hosts and verifies the
     w: () => ({}), Fe: {}, g: () => ({ data }), C: () => ({}),
     c: () => ({ useMemo: fn => fn(), useCallback: fn => fn, useSyncExternalStore: () => ({}) }),
     __cucDirectoryPinsQuery: {}, __cucDirectoryStateQuery: {},
-    __cucDirectoryPersistedPins: require("../persistent-pin-state").createPersistentPinState(),
+    __cucDirectoryPersistedPins: require("../src/features/history/runtime/persistent-pin-state").createPersistentPinState(),
     __cucDirectoryPinRefresh: { getSnapshot() {} }, __cucDirectoryNoPinRefresh() {},
     __cucDirectoryPinHost() {}, __cucDirectoryAwaitRpc: value => Promise.resolve(value),
     __cucDirectoryBridge: { pinnedThreads: { list: async () => data } },
@@ -147,7 +147,7 @@ test("26.1120 pin reads use the real value-selecting query for empty and saved s
   const context = { e: fn => fn, Q: {}, rm: {}, Tg: {}, Bi: () => ({ raw: true }), H: (_, select) => ({ select }), Hr: noop,
     Sy: noop, mde: noop, ln: noop, Y: noop, mc: noop, Hg: noop, Bg: noop, lbt: noop, $: noop, Eg: noop, wy: noop };
   const queries = require("node:vm").runInNewContext(`var Dy,bbt,xbt,Sbt,ybt;${functions};Oy();({raw:Dy,selected:${selectedName}})`, context);
-  const pins = require("../persistent-pin-state").createPersistentPinState();
+  const pins = require("../src/features/history/runtime/persistent-pin-state").createPersistentPinState();
   const row = { conversationId: "one", hostId: "local" };
   for (const value of [null, pins.update(null, row, true), pins.update(null, row, false)]) {
     const raw = { data: { value }, isPending: false, isError: false };
@@ -337,14 +337,14 @@ test("unsupported catalog reports the installed version and update guidance with
   await fs.writeFile(f.main, catalog);
   for (const version of ["26.1007.21434", "26.1120.50957"]) {
     f.extension.packageJSON.version = version;
-    const inspected = await f.manager.inspect(true);
+    const inspected = await f.manager.inspect(true, false, false);
     assert.equal(inspected.state, "unsupported");
     assert.equal(inspected.changed, false);
     assert.ok(inspected.reason.includes(`Codex ${version}`));
     assert.ok(inspected.reason.includes("internal structure"));
     assert.ok(inspected.reason.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
     assert.ok(inspected.reason.includes("Details: Unsupported IDE workspace catalog export."));
-    assert.deepEqual(await f.manager.reconcile(true), inspected);
+    assert.deepEqual(await f.manager.reconcile(true, false, false), inspected);
   }
   const disabled = await f.manager.reconcile(false);
   assert.equal(disabled.state, "unapplied");
@@ -383,6 +383,7 @@ test("Apply, disabled setting, Remove, status and suspension manage the director
   assert.equal((await h.commands.get("codexUiCustomizer.showTarget")()).directoryFilter.state, "applied");
   assert.ok(h.lines.some(line => line.startsWith("Directory filter: applied")));
   h.setSetting("directoryFilter.enabled", false);
+  h.setSetting("pins.enabled", false);
   await h.commands.get("codexUiCustomizer.apply")();
   assert.equal(await fs.readFile(f.sidebar, "utf8"), f.source);
   h.setSetting("directoryFilter.enabled", true);
@@ -442,7 +443,7 @@ test("0.5.1 headers upgrade to pins/toggle without losing the original and can r
   await f.manager.reconcile(true);
   assert.ok((await fs.readFile(f.sidebar, "utf8")).includes("directory-filter:ide-header:v17"));
   const record = JSON.parse(await fs.readFile(target.recordFile, "utf8"));
-  assert.equal(record.revision, 17);
+  assert.equal(record.revision, "25-header-true-true-false");
   assert.equal(record.source, f.source);
   assert.equal((await f.manager.reconcile(true)).changed, false);
   // Model interruption after the backup update but before asset replacement.

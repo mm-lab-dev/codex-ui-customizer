@@ -1,5 +1,25 @@
 # Change Log
 
+## 0.6.18
+
+- Apply each feature independently and fix startup chat support for Codex 26.1120.50957 and 26.1123.91003.
+
+## 0.6.17
+
+- Restore the original all/cwd controls, pin icons, and header layout on Codex 26.1201.41126.
+
+## 0.6.16
+
+- Add folder filtering and pin controls to the Codex 26.1201.41126 home list.
+
+## 0.6.15
+
+- Keep history popup controls visible while workspace data is unavailable on Codex 26.1201.41126.
+
+## 0.6.14
+
+- Add support for Codex 26.1201.41126, with experimental filtering and pins in the history popup.
+
 ## 0.6.13
 
 - Add experimental history filtering and pins, plus optional startup chat, on Windows Codex 26.1007.21434, 26.1021.22027, and 26.1106.51428. Pins work in the Recent, Local, and Cloud views.

@@ -7,7 +7,7 @@ const path = require("node:path");
 const { startLockChild } = require("./helpers/lock-child");
 const { loadExtension } = require("./helpers/extension-host");
 const { fixture } = require("./helpers/file-links");
-const { SUSPENDED_KEY } = require("../customization-controller");
+const { SUSPENDED_KEY } = require("../src/customization/customization-controller");
 
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 

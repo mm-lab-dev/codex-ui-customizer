@@ -14,7 +14,9 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
   const extensionEvents = [], configEvents = [];
   let fileLinks, customizations;
   // Older CSS/file-link fixtures omit the IDE header/module; opt out there.
-  const settings = { autoApply: false, "fileLinks.enabled": fileLinksEnabled, "plainTextPaste.enabled": false, "directoryFilter.enabled": false, ...options.settings };
+  const settings = { autoApply: false, "fileLinks.enabled": fileLinksEnabled, "plainTextPaste.enabled": false,
+    "directoryFilter.enabled": false, ...options.settings };
+  settings["pins.enabled"] = options.settings?.["pins.enabled"] ?? settings["directoryFilter.enabled"];
   const channel = { appendLine: s => lines.push(s), clear: () => { lines.length = 0; }, show() {} };
   const information = (message, ...actions) => new Promise(resolve => notices.push({ message, actions, respond: resolve }));
   const disposable = { dispose() {} };
@@ -50,30 +52,30 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
   const sandbox = {
     require: name => {
       if (name === "vscode") return vscode;
-      if (name === "./directory-filter") return { DirectoryFilterManager: class extends require("../../directory-filter").DirectoryFilterManager {
+      if (name === "./features/history/directory-filter") return { DirectoryFilterManager: class extends require("../../src/features/history/directory-filter").DirectoryFilterManager {
         constructor(config) { super({ ...config, storageRoot: path.join(root, "directory-backups") }); }
       } };
-      if (name === "./plain-text-paste") return { PlainTextPasteManager: class extends require("../../plain-text-paste").PlainTextPasteManager {
+      if (name === "./features/plain-text-paste/plain-text-paste") return { PlainTextPasteManager: class extends require("../../src/features/plain-text-paste/plain-text-paste").PlainTextPasteManager {
         constructor(config) { super({ ...config, storageRoot: path.join(root, "paste-backups") }); }
       } };
-      if (name === "./file-link-controller") return { installFileLinks: (api, context, config) => {
-        fileLinks = require("../../file-link-controller").installFileLinks(api, context, {
+      if (name === "./features/file-links/file-link-controller") return { installFileLinks: (api, context, config) => {
+        fileLinks = require("../../src/features/file-links/file-link-controller").installFileLinks(api, context, {
           ...config, managerOptions: { storageRoot: path.join(root, "backups"), legacyRoot: path.join(root, "legacy") },
         });
         return fileLinks;
       } };
-      if (name === "./customization-controller") return { installCustomizations: (api, context, config) => {
-        customizations = require("../../customization-controller").installCustomizations(api, context, {
+      if (name === "./customization/customization-controller") return { installCustomizations: (api, context, config) => {
+        customizations = require("../../src/customization/customization-controller").installCustomizations(api, context, {
           ...config, delay: options.delay ?? 10000,
           stateStoreOptions: { directory: path.join(root, "control"), ...options.stateStoreOptions },
         });
         return customizations;
       } };
-      return name.startsWith("./") ? require(`../../${name.slice(2)}`) : require(name);
+      return name.startsWith("./") ? require(`../../src/${name.slice(2)}`) : require(name);
     },
     module: { exports: {} },
   };
-  const source = await fs.readFile(path.join(__dirname, "..", "..", "extension.js"), "utf8");
+  const source = await fs.readFile(path.join(__dirname, "..", "..", "src", "extension.js"), "utf8");
   vm.runInNewContext(source, sandbox);
   const context = { subscriptions: [], globalState: {
     get: key => state.get(key), update: async (key, value) => state.set(key, value),

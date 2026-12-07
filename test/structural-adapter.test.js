@@ -6,10 +6,10 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const vm = require("node:vm");
 const acorn = require("acorn");
-const { fingerprint, matchProfile } = require("../structural-match");
-const { discoverCatalog, discoverHeader, discoverNavigation } = require("../directory-filter-structure");
-const { transformHeader } = require("../directory-filter-header");
-const { DirectoryFilterManager } = require("../directory-filter");
+const { fingerprint, matchProfile } = require("../src/compatibility/structural-match");
+const { discoverCatalog, discoverHeader, discoverNavigation } = require("../src/features/history/adapters/directory-filter-structure");
+const { transformHeader } = require("../src/features/history/adapters/directory-filter-header");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 const { fixture } = require("./helpers/file-links");
 const { rebuildModule, rebuildReviewed } = require("./helpers/rebuild-module");
 const parse = source => acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
@@ -82,13 +82,22 @@ for (const layout of ["26.1120", "26.1123", "26.1123.92249"]) {
   });
 }
 
-test("navigation discovery follows renamed exports and a complete renamed router graph, rejecting branch swaps", async () => {
-  const source = await read("codex-ide-router-26.1123.92249.txt");
-  const rebuilt = rebuildReviewed(source, "26.1123.92249", "navigation", { prefix: "router_", exports: true });
-  assert.equal(discoverNavigation(rebuilt.source), rebuilt.exports.cz);
-  assert.throws(() => discoverNavigation(rebuilt.source.replace(`?${rebuilt.names.CXt}():${rebuilt.names.rXt}()`, `?${rebuilt.names.rXt}():${rebuilt.names.CXt}()`)), /Unsupported/);
-  assert.throws(() => discoverNavigation(rebuilt.source.replace("fromRouteId", "differentRouteId")), /Unsupported/);
-});
+for (const [layout, hook, data, plain, alias] of [
+  ["26.1120", "WJ", "LYt", "_Yt", "DR"],
+  ["26.1123", "AJ", "vXt", "QYt", "cz"],
+  ["26.1123.92249", "AJ", "CXt", "rXt", "cz"],
+]) {
+  test(`${layout} navigation follows the complete renamed graph and rejects branch swaps`, async () => {
+    const source = await read(`codex-ide-router-${layout}.txt`);
+    const rebuilt = rebuildReviewed(source, layout, "navigation", { prefix: "router_", exports: true });
+    assert.equal(discoverNavigation(source), alias);
+    assert.equal(discoverNavigation(rebuilt.source), rebuilt.exports[alias]);
+    assert.throws(() => discoverNavigation(rebuilt.source.replace(
+      `?${rebuilt.names[data]}():${rebuilt.names[plain]}()`,
+      `?${rebuilt.names[plain]}():${rebuilt.names[data]}()`)), /Unsupported/);
+    assert.throws(() => discoverNavigation(rebuilt.source.replace("fromRouteId", "differentRouteId")), /Unsupported/);
+  });
+}
 
 async function rebuiltFixture(t) {
   const f = await fixture(t);
@@ -123,7 +132,7 @@ test("rebuilt bundle applies all header modes, is idempotent, reopens backups an
   assert.equal(await fs.readFile(f.main, "utf8"), f.catalog.source);
 });
 
-test("semantic changes, missing exports and duplicate header candidates are rejected before backups or writes", async t => {
+test("invalid feature structures are rejected while independently verified startup support remains usable", async t => {
   for (const mutation of ["state", "export", "duplicate", "scope", "import"]) {
     const f = await rebuiltFixture(t);
     if (mutation === "state") await fs.writeFile(f.main, f.catalog.source.replace("data?.value", "data"));
@@ -136,9 +145,20 @@ test("semantic changes, missing exports and duplicate header candidates are reje
       await fs.appendFile(f.headerFile, "\n" + duplicate);
     }
     const before = await fs.readFile(f.headerFile, "utf8");
-    assert.equal((await f.manager.reconcile(true, true)).state, "unsupported", mutation);
-    assert.equal(await fs.readFile(f.headerFile, "utf8"), before, mutation);
-    await assert.rejects(fs.access(f.storageRoot), { code: "ENOENT" });
+    const result = await f.manager.reconcile(true, true);
+    if (mutation === "state") {
+      assert.equal(result.features.directoryFilter.state, "reload-pending");
+      assert.equal(result.features.pins.state, "unsupported");
+      assert.equal(result.features.startupChat.state, "reload-pending", mutation + ": " + result.features.startupChat.reason);
+      assert.match(await fs.readFile(f.headerFile, "utf8"), /startup-chat:v1/);
+      await f.manager.reconcile(false, false);
+      assert.equal(await fs.readFile(f.headerFile, "utf8"), before);
+    } else {
+      assert.equal(result.features.directoryFilter.state, "unsupported", mutation);
+      assert.equal(result.features.startupChat.state, "unsupported");
+      assert.equal(await fs.readFile(f.headerFile, "utf8"), before, mutation);
+      await assert.rejects(fs.access(f.storageRoot), { code: "ENOENT" });
+    }
   }
 });
 

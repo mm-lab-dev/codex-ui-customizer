@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
-const { createDirectoryFilterRuntime } = require("../directory-filter");
+const { createDirectoryFilterRuntime } = require("../src/features/history/directory-filter");
 
 const root = path.resolve(__dirname, "..");
 const browser = process.argv[2];

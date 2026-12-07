@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyze, transform, MARKER, REPORT_COMMAND } = require("../file-link-transform");
+const { analyze, transform, MARKER, REPORT_COMMAND } = require("../src/features/file-links/file-link-transform");
 const { invoke, sourcePromise } = require("./helpers/file-links");
 
 test("adapter recognizes the extracted real handler and changes only one insertion", async () => {

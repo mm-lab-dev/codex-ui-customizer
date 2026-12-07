@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { loadExtension } = require("./helpers/extension-host");
-const { discoverCssTargets, getStylesheetReferences } = require("../css-targets");
+const { discoverCssTargets, getStylesheetReferences } = require("../src/features/message-style/css-targets");
 
 async function fixture(t, html, files = {}) {
   // Keep all temporary files inside the repository, including on Windows.
