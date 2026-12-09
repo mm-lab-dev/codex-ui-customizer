@@ -1,5 +1,15 @@
 # Change Log
 
+## 0.6.20
+
+- Mark the next startup-chat candidate with a triangle and bold title in the home list and history popup on Codex 26.1201 and Windows 26.1204.
+- Update the marker as workspace activity changes, including when folder filtering and pins are disabled. Startup navigation uses the same unfiltered candidate list.
+
+## 0.6.19
+
+- Support folder filtering, pins, and startup chat on Codex 26.1204.51411, including its atom-backed conversation metadata and updated UI imports.
+- Preserve the reviewed Codex 26.1201 adapter and reject unrecognized or mixed dependency structures.
+
 ## 0.6.18
 
 - Apply each feature independently and fix startup chat support for Codex 26.1120.50957 and 26.1123.91003.

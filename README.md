@@ -74,6 +74,7 @@ This feature is **disabled by default**. To enable it, add this to VS Code User 
 Run **Codex Customizer: Apply**, wait for completion, then reload the window.
 
 - Open the chat with the most recent activity in the current workspace folders, including their subfolders. Chats from other folders are excluded.
+- On 26.1201.41126 and Windows 26.1204.51411, enabling startup chat also marks its next candidate with a **bold title and ▷** in the list. The marker follows history updates and includes a hover description.
 - The choice is the same whether **all** or **cwd** is selected, and ignores pin order. Folder filtering can be disabled separately.
 - If no matching chat is loaded, leave the new-chat screen as it is. This feature uses the history available in Codex and does not search for older chats.
 - Keep a chat that Codex has already restored. Explicitly opened panels, drafts, and your clicks or typing take priority over automatic opening.
@@ -108,6 +109,7 @@ If Apply or Remove reports that another operation is still holding a lock, wait 
 | 26.1111.21308 | Header and history | — |
 | 26.1120.50957, 26.1123.91003, 26.1123.92249, 26.1123.101703 | Header and history | Supported |
 | 26.1201.41126 | Home list and history popup (experimental) | Supported |
+| Windows 26.1204.51411 | Home list and history popup (experimental) | Supported |
 | Windows 26.1007.21434, 26.1021.22027, 26.1106.51428, 26.1117.31558, 26.1117.41037 | History popup only (experimental) | Supported |
 
 - **Compatibility** — Each feature is checked independently; supported features still apply when another is unsupported. Check for updates, then run **Apply** and reload. **Show Target and Status** explains each result.

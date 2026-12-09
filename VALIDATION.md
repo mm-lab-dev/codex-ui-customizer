@@ -1,5 +1,65 @@
 # Customization validation
 
+## Startup candidate marker — 0.6.20 — 2026-12-09 (Asia/Tokyo)
+
+On Codex 26.1201.41126 and Windows 26.1204.51411, startup-enabled rows now display
+`▷` and a semibold title, with a localized hover description. Candidate identity
+comes from the existing startup selector over the full native conversation list,
+before directory filtering or pin ordering. A React context updates both the home
+list and popup after metadata/workspace changes, even after the one-shot startup
+navigation ends. Duplicate remote-host IDs do not inherit a local marker.
+
+The startup-only adapter also wraps rows without showing directory or pin
+controls. Disabled startup produces no marker. Rspack revision 26 regenerates
+verified previous patches, and startup-only now validates the route dependency
+used by its row UI.
+
+All **229 tests passed**, including marker identity/update/disabled behavior and
+verified-previous-revision upgrade/restoration. Chromium passed both history
+copies for both builds in combined mode and both 26.1204 copies in startup-only
+and startup-disabled modes (eight pages). Checks include the triangle text,
+computed title font weight, popup identity, update after navigation, no duplicate
+navigation, and absence of disabled controls. The resulting dark-theme mocked
+page was also visually inspected. Signed-in VS Code verification remains pending.
+
+The isolated Windows 26.1204 package copy also passed **63/63 compatibility
+checks** with the final marker implementation, including startup-only mode,
+idempotence, and exact restoration. Local report:
+`.tmp/compat-26.1204-0.6.19/inspection-rWXiMH/result-0.6.20.json`.
+The 0.6.20 VSIX has 90 entries; all 32 runtime files match the repository.
+Checksum is recorded in `dist/codex-customizer-0.6.20.vsix.sha256`.
+
+## Codex 26.1204 compatibility — 0.6.19 — 2026-12-09 (Asia/Tokyo)
+
+The Windows Codex 26.1204.51411 query now returns an atom-backed snapshot with
+`isFetched`, `isLoading`, and `isFetching`, instead of a query result with
+`isSuccess`. The reviewed profile normalizes readiness for startup navigation
+and resolves the new atom-hook and native-row module IDs. Workspace and query
+dependencies are checked against the same reviewed profile. The 26.1201 profile
+and its generated output remain unchanged.
+
+All **226 repository tests passed**. New regression fixtures cover both reviewed
+Rspack builds, all seven enabled history feature combinations, repeated Apply,
+exact restoration, changed/mixed dependency rejection, and startup waiting for
+loaded, idle metadata before one local-workspace navigation.
+
+Chromium checks passed for both reachable history copies in both builds
+(four pages), with mocked Codex services and real React. Checks include home and
+popup filtering, original SVG pins and hover visibility, host-aware persistence,
+menus, header pins, native search, and startup navigation using the correct
+snapshot shape for each build. Signed-in VS Code testing remains pending.
+
+An isolated repository copy of the installed Windows 26.1204 package (1,206
+inspection files) passed **63/63 compatibility checks** across all seven history
+feature combinations: all six feature statuses, generated-code validation,
+idempotence, and byte-for-byte restoration. Results are recorded locally in
+`.tmp/compat-26.1204-0.6.19/result.json`.
+
+The 0.6.19 VSIX contains 90 entries and all 32 runtime source files match the
+repository. Tests, scripts, and temporary artifacts are excluded. Package and
+checksum: `dist/codex-customizer-0.6.19.vsix` and its `.sha256` sidecar.
+Installed extension files were read only; generated files stay in the repository.
+
 ## Final release preparation — 0.6.1 — 2026-12-01 (Asia/Tokyo)
 
 README troubleshooting now distinguishes old locks left by 0.5.0/0.6.0 from new

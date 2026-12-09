@@ -1,4 +1,37 @@
-# Release 0.6.14
+# Release 0.6.20
+
+Includes the 26.1204 compatibility fix and a bold title plus `▷` for the next
+startup-chat candidate on both reviewed Rspack builds. The marker uses the same
+unfiltered selector as startup navigation, follows history/workspace changes,
+and remains available with directory filtering and pins disabled. It is absent
+when startup chat is disabled. Rspack revision 26 upgrades verified older patches.
+
+All 229 tests passed. Chromium validated both copies in both builds, plus
+startup-only and startup-disabled modes on 26.1204. The marker's appearance was
+visually inspected in a mocked page; signed-in VS Code verification is pending.
+
+Artifacts: `dist/codex-customizer-0.6.20.vsix` and its `.sha256` sidecar.
+
+The final marker implementation passed all 63 isolated Windows 26.1204 checks.
+Package inspection verified 90 entries and all 32 runtime source files.
+
+## Release 0.6.19
+
+Supports Windows Codex 26.1204.51411 with reviewed query/workspace structures,
+updated UI imports, and startup readiness adapted to the atom-backed snapshot.
+Codex 26.1201.41126 retains its original profile and generated patch.
+
+All 226 tests passed. Both history copies in each Rspack build passed Chromium
+checks using real React and mocked Codex services. Signed-in VS Code testing and
+Marketplace publication remain pending. The installed extensions were not changed.
+
+Artifacts are `dist/codex-customizer-0.6.19.vsix` and its `.sha256` sidecar.
+Package inspection verified 90 entries and all 32 runtime source files.
+
+The isolated Windows 26.1204 package copy passed 63/63 compatibility checks,
+including all seven history combinations, repeated Apply, and exact restoration.
+
+## Release 0.6.14
 
 Adds support for Codex 26.1201.41126. The Windows x64, Linux x64, and macOS arm64
 packages each passed all 21 isolated Apply/Remove checks. Popup controls and

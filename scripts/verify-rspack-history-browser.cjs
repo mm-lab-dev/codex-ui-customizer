@@ -8,6 +8,8 @@ const { transformRspackHistory } = require("../src/features/history/adapters/rsp
 const { discoverWebview } = require("../src/webview/webview-layout");
 const { discoverRspackHistoryFiles } = require("../src/features/history/adapters/rspack-history");
 const [browser, extensionRoot, outputDirectory] = process.argv.slice(2);
+const mode = process.argv[5] ?? "combined";
+if (!["combined", "startup-only", "startup-off"].includes(mode)) throw Error("Unknown history verification mode.");
 if (!outputDirectory)
   throw Error(
     "Usage: node scripts/verify-rspack-history-browser.cjs <chromium | --prepare-only> <original-codex-extension> <repository-output-directory>",
@@ -33,10 +35,11 @@ async function main() {
         node.type === "FunctionDeclaration" &&
         original.slice(node.start, node.end).includes("header.recentTasks.seeAll"),
     );
-    const source = transformRspackHistory(original, { history: true, startup: true });
+    const source = transformRspackHistory(original, { history: mode !== "startup-only", startup: mode !== "startup-off" });
     const factory = factories(parse(source)).find((node) => node.key.name === "WjL2").value;
     const at = (node) => source.slice(node.start, node.end);
     const functions = factory.body.body.filter((node) => node.type === "FunctionDeclaration");
+    const atomSnapshot = functions.some((node) => node.id.name === "__cucRspackStartupQuery");
     const nativePopup = functions.find((node) => node.id.name === "__cucRspackNativePopup");
     const nativeHeader = functions.find((node) => node.id.name === "__cucRspackNativeHeader");
     const startup = functions.find((node) => node.id.name === "__cucRspackStartupHeader");
@@ -121,7 +124,7 @@ async function main() {
       ],
       [wrappedItems.id.name, inline.id.name],
     );
-    bind(startup, ["router", "queryHook", "react", "jsx"], [wrappedItems.id.name]);
+    if (startup) bind(startup, ["router", "queryHook", "react", "jsx"], [wrappedItems.id.name]);
     bind(nativeRow.init.arguments[0], [
       "compiler",
       "pinAtom",
@@ -174,9 +177,10 @@ const search=({searchQuery,onQueryChange})=>jsxFn("input",{id:"recent-tasks-sear
 const flatKeys=item=>[keyFor(item.conversation)],itemKey=item=>item.key;
 const dedupe=()=>entries=>[...new Map(entries.map(entry=>[entry.key,entry])).values()];
 const cancelHook={xi:()=>({cancelPendingWorktree:()=>{}})},pendingStart={Y:empty},pendingRow={C:empty},pendingActivation={r:()=>{}},dateLabel={A:empty};
-let clicks=0,closed=0,currentRoute={pathname:"/",search:""},query={data:records,isSuccess:false,isFetching:true},navigated=[];
+let clicks=0,closed=0,currentRoute={pathname:"/",search:""},query=${JSON.stringify(atomSnapshot ? { isFetched: false, isLoading: true, isFetching: true } : { isSuccess: false, isFetching: true })},navigated=[];
+query.data=records;
 const localRow={h:({conversationId,hostId,titleSuffix,onClick})=>jsxFn("div",{"data-native-row":"",onClick:()=>{clicks++;onClick?.()},children:[
- jsxFn("span",{children:records.find(row=>row.conversationId===conversationId&&row.hostId===hostId)?.title},"title"),
+ jsxFn("span",{className:"truncate",children:records.find(row=>row.conversationId===conversationId&&row.hostId===hostId)?.title},"title"),
  jsxFn("span",{children:titleSuffix},"suffix")
 ]})};
 const routeCheck={n:pathname=>pathname==="/"},headerEnv={U:null},classnames={A:(...parts)=>parts.filter(Boolean).join(" ")},heading=()=>jsxFn("span",{children:"Chats"}),backButton=empty,buttonModule={$:props=>jsxFn("button",props)},trailing={t:empty},headerSettings={B:empty},viewAll=()=>{},message={A:empty},newTask=()=>{};
@@ -197,6 +201,24 @@ const render=()=>ReactDOM.flushSync(()=>app.render(jsxFn(React.StrictMode,{child
 const wait=(ms=40)=>new Promise(resolve=>setTimeout(resolve,ms));
 const pin=(host,id)=>[...document.querySelectorAll("[data-cuc-history-row]")].find(row=>row.dataset.cucHistoryKey===JSON.stringify([host,id]))?.querySelector("[data-cuc-pin-control]");
 async function verify(){
+ ${mode === "startup-only" ? `
+ localStorage.clear();render();load.m.ndjw=()=>{};
+ query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
+ check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup-only navigation");
+ check(!document.querySelector('[data-cuc-pin-control]')&&!document.querySelector('[data-cuc-directory-scope]'),"No disabled controls");
+ ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
+ const onlyMarked=document.querySelector('[data-cuc-history-popup] [data-cuc-startup-row="true"]');
+ check(onlyMarked?.dataset.cucHistoryKey===JSON.stringify(["local","nested"]),"Startup-only popup marker");
+ check(onlyMarked.querySelector('[data-cuc-startup-icon]').textContent==="▷"&&getComputedStyle(onlyMarked.querySelector('.truncate')).fontWeight==="600","Startup-only triangle and bold title");
+ check(errors.length===0,errors.join(" | "));return;
+ ` : mode === "startup-off" ? `
+ localStorage.clear();render();load.m.ndjw=()=>{};
+ query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
+ ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
+ check(!document.querySelector('[data-cuc-startup-icon]')&&!document.querySelector('[data-cuc-startup-row="true"]'),"Disabled startup has no marker");
+ check(document.querySelector('[data-cuc-pin-control]')&&document.querySelector('[data-cuc-directory-scope]'),"Other features remain available");
+ check(!navigated.length&&errors.length===0,"Disabled startup does not navigate or log errors");return;
+ ` : ""}
  localStorage.clear();render();await wait();
  check(document.querySelector('[data-cuc-scope="directory"]').disabled,"No workspace fallback");
  load.m.ndjw=()=>{};render();await wait(280);
@@ -205,11 +227,16 @@ async function verify(){
  check(controls&&controls.textContent==="allcwd","Original compact all/cwd");
  check(controls.style.borderRadius==="5px"&&controls.style.fontSize==="12px","Original segmented styling");
  check(!!pin("local","one")&&!pin("local","other"),"Home filtering and pins");
+ const marked=()=>[...document.querySelectorAll('[data-cuc-startup-row="true"]')];
+ check(marked().length===1&&marked()[0].dataset.cucHistoryKey===JSON.stringify(["local","nested"]),"Latest workspace candidate in home list");
+ check(marked()[0].querySelector('[data-cuc-startup-icon]').textContent==="▷","Startup triangle");
+ check(getComputedStyle(marked()[0].querySelector('.truncate')).fontWeight==="600","Startup title bold");
  check(pin("local","one").querySelector("svg")&&!document.querySelector("[data-cuc-history-pin]"),"Original pin SVG");
  check(getComputedStyle(pin("local","one")).opacity==="0","Unpinned hover behavior");
  document.querySelector('[data-cuc-scope="all"]').click();await wait();
  check(document.querySelector("[data-cuc-folder]"),"Folder suffix in all mode");
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
+ check(document.querySelectorAll('[data-cuc-history-popup] [data-cuc-startup-row="true"]').length===1&&marked().every(row=>row.dataset.cucHistoryKey===JSON.stringify(["local","nested"])),"Same startup candidate in popup");
  check(document.querySelectorAll("[data-cuc-directory-scope]").length===1,"Home toolbar placement");
  pin("remote","one").click();await wait();
  check(pin("remote","one").getAttribute("aria-pressed")==="true"&&!clicks&&!closed,"Host-aware pin action");
@@ -220,7 +247,7 @@ async function verify(){
  check(document.querySelectorAll("[data-cuc-history-popup] [data-cuc-history-row]").length===1,"Native search");
  ReactDOM.flushSync(()=>setPopupOpen(false));
  document.querySelector('[data-cuc-scope="directory"]').click();await wait();
- query={...query,isSuccess:true,isFetching:false};render();await wait(400);
+ query={...query,...${JSON.stringify(atomSnapshot ? { isFetched: true, isLoading: false, isFetching: false } : { isSuccess: true, isFetching: false })}};render();await wait(400);
  check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup navigation");
  check(document.querySelector('[data-cuc-pin-header="true"]'),"Current conversation header pin");
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
@@ -230,9 +257,15 @@ async function verify(){
  const confirm=[...document.querySelectorAll("[data-cuc-pin-menu] button")].find(button=>button.textContent==="Unpin all chats");
  check(confirm,"Original clear-pins confirmation");confirm.click();await wait();
  check(localStorage.getItem("codex-ui-customizer.history-popup.v1.pins")==="[]","Clear all stored pins");
+ const currentSearch=document.querySelector("#recent-tasks-search");
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(currentSearch,"");
+ currentSearch.dispatchEvent(new Event("input",{bubbles:true}));await wait();
+ records[0]={...records[0],recencyAt:200};query={...query,data:[...records]};render();await wait();
+ check(marked().length>0&&marked().every(row=>row.dataset.cucHistoryKey===JSON.stringify(["local","one"])),"Marker follows newer activity after navigation");
+ check(navigated.length===1,"Marker updates do not navigate again");
  check(errors.length===0,errors.join(" | "));
 }
-verify().then(()=>report("PASS: original toolbar, SVG pins, hover, folders, host-aware persistence, menus, header pin, search and startup")).catch(error=>report("FAIL: "+error.stack));
+verify().then(()=>report("PASS (${mode}): original controls, startup marker, bold title, filtering, search and navigation")).catch(error=>report("FAIL: "+error.stack));
 </script></html>`;
     const file = path.join(output, name + ".html");
     fs.writeFileSync(file, html);

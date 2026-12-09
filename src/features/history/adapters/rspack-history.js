@@ -21,6 +21,15 @@ const reviewed = {
   scope: ["Q840", "1bb06b7d9f47298a8f2c330a22461e999d19cd1a23d4a335bd94ccc734f319ea"],
   routes: ["ad0f", "228e869f7bd2ce0fdd72c4fc8921c925b3bd95bd3366fdda8c58ee784c35805b"],
 };
+// 26.1204 splits the atom hooks into a re-export module and changes the
+// recent-conversations hook from a query result to an atom-backed snapshot.
+const reviewed1204 = {
+  ...reviewed,
+  history: ["WjL2", "49472980debb54632158dcfb95551774804e83b47c7a93c6882e72d4b42c52dd"],
+  workspace: ["ndjw", "2fbada5e9dee903f1d99c7c0c687efa70b5c0beecfa21e6d0816c5f262eafff2"],
+  query: ["u0fC", "8ff437b1adfebf4c127729f527dab11913fc8d5426db8d9338acd24a6a0e951c"],
+  scope: ["xIlt", "efb196ecda254d2d6631b913d8c43a26c0129dee1025903520dea875c70cff69"],
+};
 const verifiedDependencies = new Map();
 
 async function discoverRspackHistoryFiles(layout) {
@@ -40,8 +49,8 @@ async function discoverRspackHistoryFiles(layout) {
   return { history, ...support };
 }
 
-function verifyFactory(ast, role) {
-  const [key, hash] = reviewed[role];
+function verifyFactory(ast, role, profile = reviewed) {
+  const [key, hash] = profile[role];
   const found = factories(ast).filter(node => (node.key?.name ?? node.key?.value) === key);
   if (found.length !== 1 || fingerprint(found[0].value).hash !== hash)
     throw Error(`Unsupported IDE Rspack ${role} module structure.`);
@@ -49,10 +58,17 @@ function verifyFactory(ast, role) {
 }
 
 async function verifyRspackHistoryModules(target, { directoryFilter = true, pins = directoryFilter, startupChat = false } = {}) {
-  const roles = ["router", "query"];
+  // Select one complete reviewed profile; never mix old and new dependencies.
+  if (!target.query) throw Error("Unsupported IDE Rspack query module location.");
+  const querySource = await fs.readFile(target.query, "utf8");
+  const queryAst = parse(querySource);
+  const queryFactory = factories(queryAst).find(node => (node.key?.name ?? node.key?.value) === "u0fC");
+  const profile = queryFactory && fingerprint(queryFactory.value).hash === reviewed1204.query[1] ? reviewed1204 : reviewed;
+  const roles = ["query", "router"];
   if (directoryFilter || startupChat) roles.push("workspace", "scope");
-  if (directoryFilter || pins) roles.push("routes");
-  const loaded = new Map();
+  if (directoryFilter || pins || startupChat) roles.push("routes");
+  const loaded = new Map([[target.query, { source: querySource, ast: queryAst,
+    hash: createHash("sha256").update(querySource).digest("hex") }]]);
   for (const role of roles) {
     const file = role === "scope" ? target.query : target[role];
     if (!file) throw Error(`Unsupported IDE Rspack ${role} module location.`);
@@ -62,16 +78,20 @@ async function verifyRspackHistoryModules(target, { directoryFilter = true, pins
     }
     const dependency = loaded.get(file);
     const checked = verifiedDependencies.get(dependency.hash);
-    if (checked?.has(role)) continue;
-    verifyFactory(dependency.ast ??= parse(dependency.source), role);
+    const checkKey = profile.query[1] + ":" + role;
+    if (checked?.has(checkKey)) continue;
+    verifyFactory(dependency.ast ??= parse(dependency.source), role, profile);
     if (verifiedDependencies.size >= 12 && !checked) verifiedDependencies.delete(verifiedDependencies.keys().next().value);
-    verifiedDependencies.set(dependency.hash, new Set([...(checked ?? []), role]));
+    verifiedDependencies.set(dependency.hash, new Set([...(checked ?? []), checkKey]));
   }
 }
 
 function transformRspackHistory(source, { history, startup, directoryFilter = history, pins = history }) {
   if (source.includes("__cucRspack")) throw Error("Unrecognized Rspack history patch.");
-  const factory = verifyFactory(parse(source), "history");
+  const ast = parse(source);
+  const candidate = factories(ast).find(node => (node.key?.name ?? node.key?.value) === "WjL2");
+  const modern = candidate && fingerprint(candidate.value).hash === reviewed1204.history[1];
+  const factory = verifyFactory(ast, "history", modern ? reviewed1204 : reviewed);
   const load = factory.params[2].name;
   const bindings = new Map();
   for (const statement of factory.body.body) {
@@ -81,7 +101,7 @@ function transformRspackHistory(source, { history, startup, directoryFilter = hi
     }
   }
   const [react, jsx, scope, router, query, routes, nativeRow] =
-    ["zd8w", "ABep", "Q840", "Ywss", "u0fC", "ad0f", "fDEB"].map(id => bindings.get(id));
+    ["zd8w", "ABep", modern ? "xIlt" : "Q840", "Ywss", "u0fC", "ad0f", modern ? "QnqF" : "fDEB"].map(id => bindings.get(id));
   if ([react, jsx, scope, router, query, routes, nativeRow].some(binding => !binding))
     throw Error("Unsupported IDE Rspack history imports.");
   const at = node => source.slice(node.start, node.end);
@@ -97,13 +117,13 @@ function transformRspackHistory(source, { history, startup, directoryFilter = hi
   let extra = `\nvar __cucRspackWorkspace=()=>${scope}.Ul(${load}("ndjw").Gv);
 function __cucRspackWorkspaceLoaded(){return Object.hasOwn(${load}.m??{},"ndjw")}
 `;
-  if (history) {
+  if (history || startup) {
     const popup = one(text => text.includes("autoFocusSearch") && text.includes("useDeferredValue"), "history popup");
     const inline = one(text => text.includes("mergedTasks") && text.includes("header.recentTasks.seeAll"), "home history list");
     let emptyCount = 0;
     visit(inline, node => {
       if (node.type !== "ReturnStatement" || node.argument?.type !== "Literal" || node.argument.value !== null) return;
-      edits.push([node.argument.start, node.argument.end, `(0,${jsx}.jsx)(__cucRspackGet().Empty,{})`]);
+      if (directoryFilter) edits.push([node.argument.start, node.argument.end, `(0,${jsx}.jsx)(__cucRspackGet().Empty,{})`]);
       emptyCount++;
     });
     if (emptyCount !== 1) throw Error("Unsupported IDE Rspack empty home list.");
@@ -127,12 +147,13 @@ function __cucRspackWorkspaceLoaded(){return Object.hasOwn(${load}.m??{},"ndjw")
     });
     if (rowCount !== 2) throw Error("Unsupported IDE Rspack conversation row boundaries.");
     extra += `
-/* codex-ui-customizer:directory-filter:history-popup:v1 */
+/* codex-ui-customizer:directory-filter:${history ? "history-popup:v1" : "startup-highlight:v1"} */
 var __cucRspackUI;
 function __cucRspackGet(){return __cucRspackUI??=(${createHistoryUI.toString()})(
   ${react},${jsx}.jsx,(${createHeaderDirectoryFilter.toString()}),(${createConversationPins.toString()}),
   ${JSON.stringify(PIN_STYLE)},{location:()=>${router}.zy(),match:path=>${router}.RQ(path),
-  conversations:()=>${query}.H(),isHome:path=>${routes}.n(path)},document,window,{directoryFilter:${directoryFilter},pins:${pins}})}
+  conversations:()=>${query}.H(),isHome:path=>${routes}.n(path)${startup ? `,
+  latest:(conversations,projects)=>__cucRspackStartup.latest(__cucRspackNativeItems(conversations),projects)` : ""}},document,window,{directoryFilter:${directoryFilter},pins:${pins},startup:${startup}})}
 function ${items.id.name}(conversations){return __cucRspackGet().useMerged(__cucRspackNativeItems(conversations))}
 function ${popup.id.name}(props){return (0,${jsx}.jsx)(__cucRspackGet().Popup,{native:__cucRspackNativePopup,props})}
 function __cucRspackHeaderWithWorkspace(props){
@@ -153,10 +174,15 @@ function ${header.id.name}(props){return (0,${jsx}.jsx)(__cucRspackWorkspaceLoad
 /* codex-ui-customizer:directory-filter:startup-chat:v1 */
 var __cucRspackStartup=(${createStartupChat.toString()})(document,window);
 function __cucRspackStartupHeader(props){
-  const location=(0,${router}.zy)(),navigate=(0,${router}.Zp)(),projects=__cucRspackWorkspace(),query=(0,${query}.H)();
-  const items=${items.id.name}(query.data??[]);
+  const location=(0,${router}.zy)(),navigate=(0,${router}.Zp)(),projects=__cucRspackWorkspace(),query=${modern ? `__cucRspackStartupQuery((0,${query}.H)())` : `(0,${query}.H)()`};
+  const items=__cucRspackNativeItems(query.data??[]);
   ${react}.useEffect(()=>{__cucRspackStartup.update({location,navigate,projects,query,items})},[location,navigate,projects,query.data,query.isSuccess,query.isFetching,query.isError,items]);
   return (0,${jsx}.jsx)(__cucRspackNativeHeader,props);
+}
+`;
+    if (modern) extra += `
+function __cucRspackStartupQuery(snapshot){
+  return {...snapshot,isSuccess:snapshot.isFetched===true&&!snapshot.isLoading,isError:false};
 }
 `;
   }

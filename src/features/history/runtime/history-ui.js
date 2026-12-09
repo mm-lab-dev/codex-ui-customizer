@@ -1,8 +1,9 @@
 "use strict";
 
 // Retain the existing all/cwd and pin components across WebView generations.
-function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, document, window, { directoryFilter = true, pins: pinning = true } = {}) {
+function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, document, window, { directoryFilter = true, pins: pinning = true, startup = false } = {}) {
   const projects = React.createContext({});
+  const startupCandidate = React.createContext(null);
   const pinKey = "codex-ui-customizer.history-popup.v1.pins";
   const listeners = new Set();
   const validRow = row => typeof row?.hostId === "string" && row.hostId.length > 0 &&
@@ -68,6 +69,11 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
     return { ...saved, canChange: validRow, set, clear };
   }
   const language = document.documentElement.lang;
+  const startupLabel = language.toLowerCase().startsWith("ja") ? "最新の会話・次回起動時に開く候補" : "Latest chat · candidate to open at startup";
+  const startupStyle = `
+[data-cuc-startup-row="true"] [data-cuc-native-row] :is(.truncate,.line-clamp-1) {
+  font-weight: 600 !important;
+}`;
   const pins = pinning ? makePins(React, jsx, usePins, language.toLowerCase().startsWith("ja")) :
     { useOrdered: items => items, Button: () => null, Menu: () => null };
   const storage = {
@@ -83,13 +89,15 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
   }
   function HeaderContent({ native: Native, props }) {
     const location = hooks.location(), match = hooks.match("/local/:conversationId"), query = hooks.conversations();
+    const workspace = React.useContext(projects);
+    const candidate = startup ? hooks.latest(query.data ?? [], workspace) : null;
     const hostId = new URLSearchParams(location.search ?? "").get("hostId");
     const id = match?.params?.conversationId;
     const candidates = (query.data ?? []).filter(row => row.conversationId === id && (hostId === null || row.hostId === hostId));
     const current = candidates.length === 1 ? candidates[0] : undefined;
     const home = hooks.isHome(location.pathname);
-    return jsx(React.Fragment, { children: [
-      jsx("style", { children: pinStyle }, "pin-style"),
+    return jsx(startupCandidate.Provider, { value: candidate, children: [
+      jsx("style", { children: pinStyle + (startup ? startupStyle : "") }, "pin-style"),
       jsx(Native, { ...props, trailing: jsx("div", {
         className: "no-drag", style: { display: "flex", alignItems: "center", gap: "4px" }, children: [
           props.trailing,
@@ -109,11 +117,16 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
   }
   function Row({ row, children }) {
     const suffix = scope.useFolderSuffix(row, children.props.titleSuffix);
+    const candidate = React.useContext(startupCandidate);
+    const marked = startup && validRow(row) && candidate?.hostId === row.hostId && candidate?.conversationId === row.conversationId;
     return jsx("div", {
       "data-cuc-pin-row": row?.conversationId, "data-cuc-history-row": "",
+      "data-cuc-startup-row": marked ? "true" : undefined,
       "data-cuc-history-key": validRow(row) ? JSON.stringify([row.hostId, row.conversationId]) : undefined,
       style: { display: "flex", alignItems: "center", minWidth: 0, width: "100%" }, children: [
-        jsx("div", { style: { flex: 1, minWidth: 0, overflow: "hidden" },
+        marked ? jsx("span", { "data-cuc-startup-icon": "", title: startupLabel, "aria-label": startupLabel,
+          style: { flexShrink: 0, marginInlineEnd: "4px", fontSize: "12px", color: "inherit" }, children: "▷" }, "startup") : null,
+        jsx("div", { "data-cuc-native-row": "", style: { flex: 1, minWidth: 0, overflow: "hidden" },
           children: React.cloneElement(children, { titleSuffix: suffix }) }, "row"),
         jsx(pins.Button, { row }, "pin"),
       ],
