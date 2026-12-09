@@ -41,6 +41,7 @@ Message styling, folder filtering/pins, plain-text paste, and automatic applicat
 | `directoryFilter.enabled` | `true` | Folder scope |
 | `pins.enabled` | `true` | Persistent pins |
 | `startupChat.enabled` | `false` | Open the most recently active cwd chat at startup |
+| `startupChat.highlightEnabled` | `true` | Mark the startup candidate with a bold title and ▷ when startup chat is enabled |
 | `plainTextPaste.enabled` | `true` | Ctrl+Shift+V plain-text paste |
 | `fileLinks.enabled` | `false` | VS Code file opening |
 | `fileLinks.excludedExtensions` | `[]` | Keep selected extensions in Codex's text handler |
@@ -75,6 +76,7 @@ Run **Codex Customizer: Apply**, wait for completion, then reload the window.
 
 - Open the chat with the most recent activity in the current workspace folders, including their subfolders. Chats from other folders are excluded.
 - On 26.1201.41126 and Windows 26.1204.51411, enabling startup chat also marks its next candidate with a **bold title and ▷** in the list. The marker follows history updates and includes a hover description.
+- Set `codexUiCustomizer.startupChat.highlightEnabled` to `false` to hide only the highlight while keeping automatic startup navigation. Run **Apply** and reload to reflect this change.
 - The choice is the same whether **all** or **cwd** is selected, and ignores pin order. Folder filtering can be disabled separately.
 - If no matching chat is loaded, leave the new-chat screen as it is. This feature uses the history available in Codex and does not search for older chats.
 - Keep a chat that Codex has already restored. Explicitly opened panels, drafts, and your clicks or typing take priority over automatic opening.

@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.6.22
+
+- Add `startupChat.highlightEnabled` (default `true`) to hide the bold title and triangle independently of automatic startup navigation.
+
 ## 0.6.21
 
 - Reduce the startup candidate triangle from 12px to 10px while preserving the bold title.

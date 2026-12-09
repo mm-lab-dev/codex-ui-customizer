@@ -9,7 +9,7 @@ const { discoverWebview } = require("../src/webview/webview-layout");
 const { discoverRspackHistoryFiles } = require("../src/features/history/adapters/rspack-history");
 const [browser, extensionRoot, outputDirectory] = process.argv.slice(2);
 const mode = process.argv[5] ?? "combined";
-if (!["combined", "startup-only", "startup-off"].includes(mode)) throw Error("Unknown history verification mode.");
+if (!["combined", "startup-only", "startup-off", "highlight-off"].includes(mode)) throw Error("Unknown history verification mode.");
 if (!outputDirectory)
   throw Error(
     "Usage: node scripts/verify-rspack-history-browser.cjs <chromium | --prepare-only> <original-codex-extension> <repository-output-directory>",
@@ -35,7 +35,7 @@ async function main() {
         node.type === "FunctionDeclaration" &&
         original.slice(node.start, node.end).includes("header.recentTasks.seeAll"),
     );
-    const source = transformRspackHistory(original, { history: mode !== "startup-only", startup: mode !== "startup-off" });
+    const source = transformRspackHistory(original, { history: mode !== "startup-only", startup: mode !== "startup-off", startupHighlight: mode !== "highlight-off" });
     const factory = factories(parse(source)).find((node) => node.key.name === "WjL2").value;
     const at = (node) => source.slice(node.start, node.end);
     const functions = factory.body.body.filter((node) => node.type === "FunctionDeclaration");
@@ -201,6 +201,16 @@ const render=()=>ReactDOM.flushSync(()=>app.render(jsxFn(React.StrictMode,{child
 const wait=(ms=40)=>new Promise(resolve=>setTimeout(resolve,ms));
 const pin=(host,id)=>[...document.querySelectorAll("[data-cuc-history-row]")].find(row=>row.dataset.cucHistoryKey===JSON.stringify([host,id]))?.querySelector("[data-cuc-pin-control]");
 async function verify(){
+ ${mode === "highlight-off" ? `
+ localStorage.clear();render();load.m.ndjw=()=>{};
+ query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
+ check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup still navigates with highlight disabled");
+ ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
+ check(!document.querySelector('[data-cuc-startup-icon]')&&!document.querySelector('[data-cuc-startup-row="true"]'),"Disabled highlight has no marker");
+ check([...document.querySelectorAll('[data-cuc-history-row] .truncate')].every(node=>getComputedStyle(node).fontWeight!=="600"),"Disabled highlight has no bold title");
+ check(document.querySelector('[data-cuc-pin-control]')&&document.querySelector('[data-cuc-directory-scope]'),"Other features remain available");
+ check(errors.length===0,errors.join(" | "));return;
+ ` : ""}
  ${mode === "startup-only" ? `
  localStorage.clear();render();load.m.ndjw=()=>{};
  query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);

@@ -1,5 +1,20 @@
 # Customization validation
 
+## Optional startup highlight — 0.6.22 — 2026-12-09 (Asia/Tokyo)
+
+Added machine-scoped `startupChat.highlightEnabled` (default true). The setting
+is passed through Apply, inspection, and independent-feature fallback into the
+Rspack adapter, with revision 28 including its effective value. Disabling it
+removes both the bold title and triangle without changing startup navigation.
+The setting is listed as restricted in untrusted workspaces.
+
+All **232 tests passed**. Both Rspack fixture builds exercise on/off/on transitions
+with and without directory/pin controls, status inspection, idempotence, and exact
+restoration. Chromium validated disabled highlighting while startup still opens
+the correct chat, with no triangle or bold title and the other controls retained
+(both copies in both builds). Enabled highlighting also passed both 26.1204 pages.
+Installed extension files were not modified.
+
 ## Smaller startup marker — 0.6.21 — 2026-12-09 (Asia/Tokyo)
 
 Reduced the triangle from 12px to 10px; the title remains semibold. Rspack

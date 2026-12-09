@@ -41,6 +41,7 @@ ApplyとRemoveでは、別の操作の完了を待っている時間も含めて
 | `directoryFilter.enabled` | `true` | フォルダー絞り込み |
 | `pins.enabled` | `true` | ピンの保存 |
 | `startupChat.enabled` | `false` | 起動時にワークスペース内で最後に利用した会話を開く |
+| `startupChat.highlightEnabled` | `true` | 起動チャット候補を太字＋▷で表示（起動時チャットが有効な場合） |
 | `plainTextPaste.enabled` | `true` | Ctrl+Shift+Vでプレーンテキストを貼り付ける |
 | `fileLinks.enabled` | `false` | VS Codeでファイルを開く |
 | `fileLinks.excludedExtensions` | `[]` | 指定の拡張子をCodex標準の処理に任せる |
@@ -75,6 +76,7 @@ ApplyとRemoveでは、別の操作の完了を待っている時間も含めて
 
 - サブフォルダーを含め、現在のワークスペース内で最後に利用した会話を開きます。
 - 26.1201.41126・Windows版26.1204.51411では、起動時チャットが有効な間、次回起動時の候補を一覧内で **太字＋▷** で表示します。履歴更新に追従し、ホバーすると意味を確認できます。
+- 強調表示だけを無効にする場合は `codexUiCustomizer.startupChat.highlightEnabled` を `false` にします。起動時にチャットを開く動作は維持されます。**Apply** と再読み込みで反映します。
 - **all / cwd** の選択やピンの並び順にかかわらず、同じ会話を選びます。フォルダー絞り込みとは別に設定できます。
 - 読み込み済みの履歴に該当する会話がなければ、新規チャット画面のままにします。
 - Codexが復元した会話、明示的に開いたパネル、下書き、クリックや入力を優先します。

@@ -2,7 +2,7 @@
   "name": "codex-ui-customizer",
   "displayName": "Codex Customizer (Unofficial)",
   "description": "Customize OpenAI's official Codex extension for VS Code: filter chats by folder, pin conversations, style messages, paste plain text, and open files.",
-  "version": "0.6.21",
+  "version": "0.6.22",
   "publisher": "mm-lab",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -33,6 +33,7 @@
         "codexUiCustomizer.directoryFilter.enabled",
         "codexUiCustomizer.pins.enabled",
         "codexUiCustomizer.startupChat.enabled",
+        "codexUiCustomizer.startupChat.highlightEnabled",
         "codexUiCustomizer.fileLinks.excludedExtensions",
         "codexUiCustomizer.userMessage.background",
         "codexUiCustomizer.userMessage.borderColor",
@@ -77,6 +78,12 @@
           "default": false,
           "scope": "machine",
           "description": "On startup, open the chat with the most recent activity in the current workspace (cwd), regardless of all/cwd or pins. Preserve restored chats and user input; leave a new chat when none matches. Works independently of directory filtering. Supported Codex builds are listed in the README. Run Apply, wait for completion, then reload."
+        },
+        "codexUiCustomizer.startupChat.highlightEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Show the startup chat candidate with a bold title and triangle in the conversation list. Requires startupChat.enabled. Supported on Codex 26.1201 and Windows 26.1204. Run Apply, wait for completion, then reload."
         },
         "codexUiCustomizer.directoryFilter.enabled": {
           "type": "boolean",

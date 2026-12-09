@@ -342,12 +342,12 @@ class DirectoryFilterManager {
     if (record && source !== record.source && source !== patchedSource) throw new Error("Directory-filter module changed since backup; refusing to overwrite it.");
     return { ...target, source, record, patchedSource, patched: source === patchedSource };
   }
-  async snapshot(validate = true, { directoryFilter = true, startupChat = false, pins = directoryFilter } = {}) {
+  async snapshot(validate = true, { directoryFilter = true, startupChat = false, pins = directoryFilter, startupHighlight = true } = {}) {
     const target = await this.target({ validateCatalog: false });
     if (target.rspack) {
       if (validate) await verifyRspackHistoryModules(target, { directoryFilter, pins, startupChat });
-      const revision = `27-rspack-history-${directoryFilter}-${pins}-${startupChat}`;
-      const transform = source => transformRspackHistory(source, { history: directoryFilter || pins, directoryFilter, pins, startup: startupChat });
+      const revision = `28-rspack-history-${directoryFilter}-${pins}-${startupChat}-${Boolean(startupChat && startupHighlight)}`;
+      const transform = source => transformRspackHistory(source, { history: directoryFilter || pins, directoryFilter, pins, startup: startupChat, startupHighlight });
       const files = await Promise.all(target.targets.map(file => this.snapshotFile(file, transform, validate, revision)));
       return { ...target, files, revision, historyPopup: directoryFilter || pins,
         patched: files.some(file => file.patched), outdated: validate && files.some(file => file.outdated || !file.patched) && files.some(file => file.patched) };
@@ -383,10 +383,10 @@ class DirectoryFilterManager {
     return this.snapshotFile(target, source => transformHeader(source, { directoryFilter, pins, startupChat, catalogAdapter: target.catalogAdapter, navigationExport }), validate, target.revision);
   }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
-  async featureOperation(method, enabled, startupChat, pins) {
+  async featureOperation(method, enabled, startupChat, pins, startupHighlight = true) {
     const disabled = { state: "unapplied", changed: false, reason: "Disabled in Settings." };
     const requested = (enabled ? 1 : 0) | (pins ? 2 : 0) | (startupChat ? 4 : 0);
-    const flags = mask => [Boolean(mask & 1), Boolean(mask & 4), Boolean(mask & 2)];
+    const flags = mask => [Boolean(mask & 1), Boolean(mask & 4), Boolean(mask & 2), startupHighlight];
     const combined = await this[method](...flags(requested));
     const features = { directoryFilter: disabled, pins: disabled, startupChat: disabled };
     const entries = [["directoryFilter", 1], ["pins", 2], ["startupChat", 4]];
@@ -416,16 +416,16 @@ class DirectoryFilterManager {
     }
     return { ...combined, changed: applied.changed, features };
   }
-  async inspect(enabled, startupChat = false, pins = enabled) {
-    return this.featureOperation("inspectCombined", enabled, startupChat, pins);
+  async inspect(enabled, startupChat = false, pins = enabled, startupHighlight = true) {
+    return this.featureOperation("inspectCombined", enabled, startupChat, pins, startupHighlight);
   }
-  async reconcile(enabled, startupChat = false, pins = enabled) {
-    return this.featureOperation("reconcileCombined", enabled, startupChat, pins);
+  async reconcile(enabled, startupChat = false, pins = enabled, startupHighlight = true) {
+    return this.featureOperation("reconcileCombined", enabled, startupChat, pins, startupHighlight);
   }
-  async inspectCombined(enabled, startupChat = false, pins = enabled) {
+  async inspectCombined(enabled, startupChat = false, pins = enabled, startupHighlight = true) {
     const selected = enabled || pins || startupChat;
     try {
-      const target = await this.snapshot(selected, { directoryFilter: enabled, pins, startupChat });
+      const target = await this.snapshot(selected, { directoryFilter: enabled, pins, startupChat, startupHighlight });
       const legacy = target.splitHistory || target.rspack ? null : await this.legacySnapshot();
       const historySurface = target.rspack ? "history popup and home list" : "history popup only";
       const history = target.historyPopup ? `; ${historySurface}; pins stored by the Customizer` : "";
@@ -444,10 +444,10 @@ class DirectoryFilterManager {
       throw error;
     }
   }
-  async reconcileCombined(enabled, startupChat = false, pins = enabled) {
+  async reconcileCombined(enabled, startupChat = false, pins = enabled, startupHighlight = true) {
     const selected = enabled || pins || startupChat;
     let target, changed = false;
-    try { target = await this.snapshot(selected, { directoryFilter: enabled, pins, startupChat }); } catch (error) {
+    try { target = await this.snapshot(selected, { directoryFilter: enabled, pins, startupChat, startupHighlight }); } catch (error) {
       if (/Unsupported|ENOENT/.test(error.message)) {
         if (!selected) {
           try {
@@ -455,7 +455,7 @@ class DirectoryFilterManager {
             if (legacy.patched) { await this.replace(legacy, false); return { state: "reload-pending", changed: true, reason: "Legacy sidebar filter restored; IDE header is unavailable. Reload the window." }; }
           } catch (legacyError) { if (!/Unsupported|ENOENT/.test(legacyError.message)) throw legacyError; }
         }
-        return this.inspectCombined(enabled, startupChat, pins);
+        return this.inspectCombined(enabled, startupChat, pins, startupHighlight);
       }
       throw error;
     }
@@ -470,7 +470,7 @@ class DirectoryFilterManager {
         changed = true;
       }
     } catch (error) { error.changed = changed; throw error; }
-    if (!changed) return this.inspectCombined(enabled, startupChat, pins);
+    if (!changed) return this.inspectCombined(enabled, startupChat, pins, startupHighlight);
     const historySurface = target.rspack ? "history popup and home list" : "history popup only";
     const history = target.historyPopup ? `; ${historySurface}; pins stored by the Customizer` : "";
     const sidebar = legacy ? "; legacy sidebar restored" : "";

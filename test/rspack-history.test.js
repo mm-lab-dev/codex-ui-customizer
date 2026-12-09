@@ -37,6 +37,34 @@ async function setup(t, fixture) {
 }
 
 for (const fixture of fixtures) {
+  test(`Rspack ${fixture.version}: highlight setting toggles without disabling startup navigation`, async t => {
+    const f = await setup(t, fixture);
+    const host = await loadExtension(f.root, false, { version: fixture.version,
+      settings: { "startupChat.enabled": true } });
+    t.after(host.dispose);
+    for (const controls of [false, true]) {
+      host.setSetting("directoryFilter.enabled", controls);
+      host.setSetting("pins.enabled", controls);
+      for (const highlight of [true, false, true]) {
+        host.setSetting("startupChat.highlightEnabled", highlight);
+        const applied = await host.commands.get("codexUiCustomizer.apply")();
+        assert.equal(applied.startupChat.state, "reload-pending");
+        for (const file of f.files.slice(0, 2)) {
+          const source = await fs.readFile(file, "utf8");
+          assert.equal(source.includes("latest:(conversations,projects)"), highlight);
+          assert.ok(source.includes("__cucRspackStartup.update("));
+          parse(source);
+        }
+        assert.equal((await host.commands.get("codexUiCustomizer.apply")()).changed, false);
+        const status = await host.commands.get("codexUiCustomizer.showTarget")();
+        assert.equal(status.startupChat.state, "applied");
+        assert.ok(host.lines.includes(`Settings startupChat.highlightEnabled: ${highlight}`));
+      }
+    }
+    await host.commands.get("codexUiCustomizer.remove")();
+    for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
+  });
+
   test(`Rspack ${fixture.version}: independent feature combinations, repeat Apply and Remove`, async t => {
     const f = await setup(t, fixture);
     const host = await loadExtension(f.root, false, { version: fixture.version, settings: { "plainTextPaste.enabled": false } });
@@ -64,6 +92,16 @@ for (const fixture of fixtures) {
     for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
   });
 }
+
+test("startup highlight setting keeps the existing default and is machine scoped", () => {
+  const manifest = require("../package.json");
+  const key = "codexUiCustomizer.startupChat.highlightEnabled";
+  const setting = manifest.contributes.configuration.properties[key];
+  assert.equal(setting.type, "boolean");
+  assert.equal(setting.default, true);
+  assert.equal(setting.scope, "machine");
+  assert.ok(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations.includes(key));
+});
 
 test("Rspack refuses unreviewed structures and dependencies from a different profile", async t => {
   const f = await setup(t, fixtures[1]);

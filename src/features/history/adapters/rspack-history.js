@@ -86,7 +86,8 @@ async function verifyRspackHistoryModules(target, { directoryFilter = true, pins
   }
 }
 
-function transformRspackHistory(source, { history, startup, directoryFilter = history, pins = history }) {
+function transformRspackHistory(source, { history, startup, directoryFilter = history, pins = history, startupHighlight = true }) {
+  const highlight = startup && startupHighlight;
   if (source.includes("__cucRspack")) throw Error("Unrecognized Rspack history patch.");
   const ast = parse(source);
   const candidate = factories(ast).find(node => (node.key?.name ?? node.key?.value) === "WjL2");
@@ -152,8 +153,8 @@ var __cucRspackUI;
 function __cucRspackGet(){return __cucRspackUI??=(${createHistoryUI.toString()})(
   ${react},${jsx}.jsx,(${createHeaderDirectoryFilter.toString()}),(${createConversationPins.toString()}),
   ${JSON.stringify(PIN_STYLE)},{location:()=>${router}.zy(),match:path=>${router}.RQ(path),
-  conversations:()=>${query}.H(),isHome:path=>${routes}.n(path)${startup ? `,
-  latest:(conversations,projects)=>__cucRspackStartup.latest(__cucRspackNativeItems(conversations),projects)` : ""}},document,window,{directoryFilter:${directoryFilter},pins:${pins},startup:${startup}})}
+  conversations:()=>${query}.H(),isHome:path=>${routes}.n(path)${highlight ? `,
+  latest:(conversations,projects)=>__cucRspackStartup.latest(__cucRspackNativeItems(conversations),projects)` : ""}},document,window,{directoryFilter:${directoryFilter},pins:${pins},startup:${Boolean(highlight)}})}
 function ${items.id.name}(conversations){return __cucRspackGet().useMerged(__cucRspackNativeItems(conversations))}
 function ${popup.id.name}(props){return (0,${jsx}.jsx)(__cucRspackGet().Popup,{native:__cucRspackNativePopup,props})}
 function __cucRspackHeaderWithWorkspace(props){

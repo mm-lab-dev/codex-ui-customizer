@@ -18,6 +18,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
   const directorySelected = () => config().get("directoryFilter.enabled", true) === true;
   const pinsSelected = () => config().get("pins.enabled", true) === true;
   const startupSelected = () => config().get("startupChat.enabled", false) === true;
+  const startupHighlightSelected = () => config().get("startupChat.highlightEnabled", true) === true;
   plainTextPaste ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
   directoryFilter ??= { inspect: async () => ({ state: "unapplied" }), reconcile: async () => ({ state: "unapplied" }) };
   const automatic = () => config().get("autoApply", true) === true;
@@ -139,6 +140,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     channel.appendLine(`Settings directoryFilter.enabled: ${directorySelected()}`);
     channel.appendLine(`Settings pins.enabled: ${pinsSelected()}`);
     channel.appendLine(`Settings startupChat.enabled: ${startupSelected()}`);
+    channel.appendLine(`Settings startupChat.highlightEnabled: ${startupHighlightSelected()}`);
   }
   async function inspect() {
     const saved = await store.readState();
@@ -151,7 +153,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const fileLinkOperationLock = links.backup ? await inspectOperationLock(links.backup) : undefined;
     if (fileLinkOperationLock) getOutput().appendLine(`File-link operation lock: ${fileLinkOperationLock.state}; ${fileLinkOperationLock.file}${fileLinkOperationLock.owner ? `; owner=${JSON.stringify(fileLinkOperationLock.owner)}` : ""}${fileLinkOperationLock.reason ? `; ${fileLinkOperationLock.reason}` : ""}`);
     const paste = await safe("Plain-text paste inspection", () => plainTextPaste.inspect(pasteSelected()));
-    const header = await safe("IDE header inspection", () => directoryFilter.inspect(directorySelected(), startupSelected(), pinsSelected()));
+    const header = await safe("IDE header inspection", () => directoryFilter.inspect(directorySelected(), startupSelected(), pinsSelected(), startupHighlightSelected()));
     const { directoryFilter: directory, pins, startupChat: startup } = headerFeatures(header);
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
     getOutput().appendLine(`Pins: ${pins.state}; ${pins.reason ?? ""}`);
@@ -169,7 +171,7 @@ function installCustomizations(vscode, context, { fileLinks, plainTextPaste, dir
     const css = await safe("CSS", action === "remove" ? removeCss : applyCss);
     const links = await safe("File links", () => fileLinks.reconcile(action !== "remove" && selected()));
     const paste = await safe("Plain-text paste", () => plainTextPaste.reconcile(action !== "remove" && pasteSelected()));
-    const header = await safe("IDE header", () => directoryFilter.reconcile(action !== "remove" && directorySelected(), action !== "remove" && startupSelected(), action !== "remove" && pinsSelected()));
+    const header = await safe("IDE header", () => directoryFilter.reconcile(action !== "remove" && directorySelected(), action !== "remove" && startupSelected(), action !== "remove" && pinsSelected(), startupHighlightSelected()));
     const { directoryFilter: directory, pins, startupChat: startup } = headerFeatures(header);
     getOutput().appendLine(`Directory filter: ${directory.state}; ${directory.reason ?? ""}`);
     getOutput().appendLine(`Pins: ${pins.state}; ${pins.reason ?? ""}`);
