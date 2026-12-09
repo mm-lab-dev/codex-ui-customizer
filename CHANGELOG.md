@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.6.21
+
+- Reduce the startup candidate triangle from 12px to 10px while preserving the bold title.
+
 ## 0.6.20
 
 - Mark the next startup-chat candidate with a triangle and bold title in the home list and history popup on Codex 26.1201 and Windows 26.1204.

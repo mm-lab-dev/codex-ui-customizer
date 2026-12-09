@@ -1,5 +1,12 @@
 # Customization validation
 
+## Smaller startup marker — 0.6.21 — 2026-12-09 (Asia/Tokyo)
+
+Reduced the triangle from 12px to 10px; the title remains semibold. Rspack
+revision 27 ensures Apply refreshes previously installed patches. All 229 tests
+passed, along with both 26.1204 Chromium history pages using an isolated package
+copy. Installed Codex files were not modified.
+
 ## Startup candidate marker — 0.6.20 — 2026-12-09 (Asia/Tokyo)
 
 On Codex 26.1201.41126 and Windows 26.1204.51411, startup-enabled rows now display

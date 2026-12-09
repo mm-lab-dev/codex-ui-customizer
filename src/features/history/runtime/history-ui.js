@@ -125,7 +125,7 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
       "data-cuc-history-key": validRow(row) ? JSON.stringify([row.hostId, row.conversationId]) : undefined,
       style: { display: "flex", alignItems: "center", minWidth: 0, width: "100%" }, children: [
         marked ? jsx("span", { "data-cuc-startup-icon": "", title: startupLabel, "aria-label": startupLabel,
-          style: { flexShrink: 0, marginInlineEnd: "4px", fontSize: "12px", color: "inherit" }, children: "▷" }, "startup") : null,
+          style: { flexShrink: 0, marginInlineEnd: "4px", fontSize: "10px", color: "inherit" }, children: "▷" }, "startup") : null,
         jsx("div", { "data-cuc-native-row": "", style: { flex: 1, minWidth: 0, overflow: "hidden" },
           children: React.cloneElement(children, { titleSuffix: suffix }) }, "row"),
         jsx(pins.Button, { row }, "pin"),

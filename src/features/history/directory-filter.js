@@ -346,7 +346,7 @@ class DirectoryFilterManager {
     const target = await this.target({ validateCatalog: false });
     if (target.rspack) {
       if (validate) await verifyRspackHistoryModules(target, { directoryFilter, pins, startupChat });
-      const revision = `26-rspack-history-${directoryFilter}-${pins}-${startupChat}`;
+      const revision = `27-rspack-history-${directoryFilter}-${pins}-${startupChat}`;
       const transform = source => transformRspackHistory(source, { history: directoryFilter || pins, directoryFilter, pins, startup: startupChat });
       const files = await Promise.all(target.targets.map(file => this.snapshotFile(file, transform, validate, revision)));
       return { ...target, files, revision, historyPopup: directoryFilter || pins,
