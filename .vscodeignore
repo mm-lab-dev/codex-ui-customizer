@@ -10,5 +10,6 @@ test/**
 .tmp/**
 .tmp-plain-paste-browser-*/**
 VALIDATION.md
+reports/**
 scripts/**
 dist/**

@@ -1,5 +1,110 @@
 # Customization validation
 
+## Unregistered newer versions — 0.7.2 — 2026-12-16 (Asia/Tokyo)
+
+Unregistered newer Codex releases select the latest generation, including when
+the latest registered range is bounded. The latest is determined by its numeric
+lower bound, independently of registration order. Invalid versions, old unsupported
+versions, historical gaps and overlapping registrations remain rejected. The
+selected adapter's structural validation and no-fallback behavior are unchanged.
+
+All **253 tests passed**, including bounded/unordered ranges, upper-bound equality,
+future version selection with structural rejection, and Apply/repeat/status/Remove
+on the renamed latest Rspack fixture reporting future Codex version `27.1.1`.
+Log: `.tmp/latest-generation-tests.log`. Generation-local discovery/rendering
+is unchanged; official-package/browser checks were not repeated for this policy change.
+
+## Version-range adapter selection — 0.7.1 — 2026-12-16 (Asia/Tokyo)
+
+Structural changes still define generation boundaries, but runtime adapter
+selection now uses the installed Codex version and `generation-ranges.json`.
+Ranges include their minimum and exclude their maximum; the latest is open-ended
+until a new structural generation is registered. Only the selected adapter's
+probe is called. A mismatch never falls back to a different generation.
+
+All **251 tests passed**, including the prior generation/rename/restore coverage,
+numeric version comparison, every registered boundary, invalid and out-of-range
+versions, overlapping/reversed/unknown adapter registrations, and proof that a
+mismatch does not call another generation's probe. Fixtures now declare their
+actual generation's version. Verified-backup restoration still needs no version.
+
+The per-generation discovery/rendering code is unchanged from 0.7.0; its earlier
+63 official-package checks and 10 browser pages are recorded below. Those full
+package/browser checks were not repeated for this routing-only change.
+Local test log: `.tmp/version-range-tests.log`.
+
+## Structural adapter generations — 0.7.0 — 2026-12-16 (Asia/Tokyo)
+
+History integration now selects one of four structural generations, independently
+of Codex version numbers: mixed ESM history, historical ESM popup, native ESM
+header, and Rspack history. Generation probes must match uniquely. Status and new
+backup records identify the adapter; Rspack status also identifies its variant.
+The frozen sidebar implementation is isolated for migration only.
+
+Rspack discovery follows bounded startup reachability without the previous
+three-level cutoff. A lightweight index narrows the actual Windows package to
+19 candidate/dependency files. AST analysis then normalizes loader-owned IDs and
+reviewed producer exports, follows import edges, and checks dependency consistency.
+The renderer receives resolved references and capabilities instead of version
+branches. Unknown data/logic changes and unresolved ambiguity remain unsupported.
+
+All **248 tests passed**. They include all prior generations, full ID/export
+renaming in three Rspack builds, moved/merged producers, generated workspace
+execution, import-edge disambiguation, conflicting definitions, bounded cyclic
+traversal, generation selection with unrelated version numbers, Apply/repeat/
+status/Remove, restoration after a dependency changes generation, and independent
+pin application when the workspace contract is unsupported.
+
+The actual Windows 26.1212 package passed **63/63 isolated checks**. Chrome with
+real React and mocked services passed both native history copies in four modes
+and both copies in a fixture package with all module IDs and reviewed exports
+renamed (**10 pages**).
+Signed-in VS Code, SSH and latest Linux/macOS packages were not exercised.
+Installed extensions were not changed.
+
+Architecture and extension criteria: [Japanese design notes](reports/adapter-generations.ja.md).
+Local evidence: `.tmp/generation-tests-final.log`,
+`.tmp/generation-1212-final-result.json`, `.tmp/generation-1212-combined/`,
+and `.tmp/generation-renamed-browser/`.
+
+The 0.7.0 VSIX contains 101 entries. All 43 runtime files and the manifest
+match the repository. SHA-256:
+`91452ff5edb2d4dd1d76cfba7307b6175e2f79cdeccf8757445ef3f943aa3f00`.
+The compatibility checker's tree hashing now uses batches of 32 streams with
+deterministic output order; all 10 checker tests passed after that change.
+
+## Codex 26.1212 compatibility — 0.6.23 — 2026-12-16 (Asia/Tokyo)
+
+The latest stable Windows x64 Marketplace package was resolved as 26.1212.32238
+(Marketplace lastUpdated: 2026-12-15T09:39:39.69Z). Its VSIX SHA-256 is
+`aef377cae5131fd4bb7e508d57d0a1ba66fe3bc0e37c3fc62cb785b22836fecd`.
+The original 0.6.22 code passed 51/63 isolated checks: CSS, file links and plain
+text paste worked, while every selected history feature was unsupported.
+The first failure was `Unsupported IDE Rspack query module structure`.
+
+The fix adds a separate reviewed profile for the new history, query, workspace,
+router, scope and route factories. It follows the separately loaded atom-hook
+chunk and uses the new exports. The 26.1204 snapshot readiness contract remains
+valid. Previous profiles and their generated output remain supported; unknown
+and mixed dependency profiles are rejected.
+
+All **236 tests passed**, including the three Rspack builds, all seven history
+feature combinations, highlight toggles, idempotence, exact restoration, mixed
+dependency rejection and waiting for idle loaded history before startup navigation.
+The actual 26.1212 Windows package passed **63/63 isolated checks** after the fix.
+Chrome with real React and mocked Codex services passed both reachable history
+copies in combined, startup-only, startup-disabled and highlight-disabled modes
+(eight pages). The browser harness was updated for the new native export names,
+header dependencies and dated rows. Signed-in VS Code UI and other platforms
+were not verified. Installed extensions were not modified.
+
+Detailed Japanese investigation: [Codex 26.1212 compatibility report](reports/codex-26.1212-compatibility.ja.md).
+The 0.6.23 VSIX contains 90 entries; all 32 runtime files and package metadata
+match the repository. SHA-256:
+`92043b06c8caca6564099f8dc65e560633645a345fb71f9cf421b2fe9b83704b`.
+Local raw evidence: `.tmp/codex-1212-before.json`, `.tmp/codex-1212-after.json`,
+`.tmp/tests-1212.log`, and `.tmp/rspack-26.1212-*` browser outputs.
+
 ## Optional startup highlight — 0.6.22 — 2026-12-09 (Asia/Tokyo)
 
 Added machine-scoped `startupChat.highlightEnabled` (default true). The setting

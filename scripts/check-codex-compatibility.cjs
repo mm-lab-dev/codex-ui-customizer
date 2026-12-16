@@ -158,16 +158,22 @@ async function validatePackage(extensionRoot, release) {
 }
 
 async function treeHashes(root) {
-  const result = {};
+  const result = {}, files = [];
   async function walk(directory) {
     for (const entry of (await fs.readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       const file = path.join(directory, entry.name);
       if (entry.isDirectory()) await walk(file);
-      else if (entry.isFile()) result[path.relative(root, file).split(path.sep).join("/")] = await fileHash(file);
+      else if (entry.isFile()) files.push([path.relative(root, file).split(path.sep).join("/"), file]);
       else throw Error("Unexpected non-file in isolated extension.");
     }
   }
   await walk(root);
+  // Large Codex builds contain thousands of small chunks. Hash with bounded
+  // concurrency, but preserve traversal order for exact JSON comparisons.
+  for (let offset = 0; offset < files.length; offset += 32) {
+    const batch = await Promise.all(files.slice(offset, offset + 32).map(async ([relative, file]) => [relative, await fileHash(file)]));
+    for (const [relative, hash] of batch) result[relative] = hash;
+  }
   return result;
 }
 

@@ -14,6 +14,7 @@ const read = role => fs.readFile(path.join(__dirname, `fixtures/codex-startup-26
 
 async function setup(t) {
   const f = await fixture(t);
+  f.extension.packageJSON.version = "26.1117.31558";
   const assets = path.join(f.extension.extensionPath, "webview/assets");
   await fs.mkdir(assets, { recursive: true });
   const files = { header: "header-cda5e5b26231.js", catalog: "app-initial-83cfc9b74f22.js", router: "app-initial-30fc13281a3b.js", query: "app-initial-f5f5c378e90e.js" };

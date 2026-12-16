@@ -1,4 +1,55 @@
-# Release 0.6.20
+# Release 0.7.2
+
+Routes unregistered newer Codex versions to the latest generation, including
+bounded or unordered registrations, while retaining structural validation and
+rejecting unsupported historical gaps. All 253 tests passed, including future
+version Apply/Remove coverage. Generation-local rendering is unchanged.
+
+Artifacts: `dist/codex-customizer-0.7.2.vsix` and its `.sha256` sidecar.
+Installed extensions and Marketplace were not changed.
+
+## Release 0.7.1
+
+Uses explicit Codex version ranges to select one history adapter, then validates
+only that adapter's structure. Structural changes remain the reason to register
+a new generation boundary. No fallback to another generation occurs on mismatch.
+
+All 251 tests passed, including range boundaries, invalid/overlapping registrations,
+no-fallback checks and the existing Apply/Remove/rename coverage. Generation-local
+discovery and rendering are unchanged; 0.7.0's official-package/browser evidence
+is retained below. Installed extensions and Marketplace were not changed.
+
+Artifacts: `dist/codex-customizer-0.7.1.vsix` and its `.sha256` sidecar.
+
+## Release 0.7.0
+
+Separates history adapters by structural generation and adds name-independent
+Rspack module/export resolution. Build variants are generation-local metadata;
+unknown or ambiguous contracts are rejected. Verified backups remain restorable
+after native dependencies change. See `reports/adapter-generations.ja.md`.
+
+All 248 tests and all 63 isolated Windows 26.1212 package checks passed. Chrome
+also passed both actual history copies and a package with renamed IDs/exports.
+Signed-in VS Code, SSH, and latest other-platform packages remain unverified.
+Installed extensions and Marketplace were not changed.
+
+Artifacts: `dist/codex-customizer-0.7.0.vsix` and its `.sha256` sidecar.
+
+## Release 0.6.23
+
+Adds experimental Windows Codex 26.1212.32238 support for filtering, pins and
+startup chat, including changed module/export names and the separate atom-hook
+chunk. Earlier reviewed profiles remain supported. See
+`reports/codex-26.1212-compatibility.ja.md` for the investigation.
+
+All 236 tests and all 63 isolated official-package checks passed. Chrome passed
+both history copies in four feature modes (eight pages) using real React and
+mocked services. Signed-in VS Code and other latest-build platforms remain
+unverified. Installed extensions and Marketplace were not changed.
+
+Artifacts: `dist/codex-customizer-0.6.23.vsix` and its `.sha256` sidecar.
+
+## Release 0.6.20
 
 Includes the 26.1204 compatibility fix and a bold title plus `▷` for the next
 startup-chat candidate on both reviewed Rspack builds. The marker uses the same

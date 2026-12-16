@@ -111,7 +111,7 @@ test("Apply, repeat Apply, diagnostics, and Remove work on referenced CSS only",
   await commands.get("codexUiCustomizer.apply")();
   assert.equal(await fs.readFile(css, "utf8"), patched);
   await commands.get("codexUiCustomizer.showTarget")();
-  assert.ok(lines.some(s => s.includes("Codex version: fixture")));
+  assert.ok(lines.some(s => s.includes("Codex version: 26.1111.21308")));
   assert.ok(lines.some(s => s.includes("./assets/hash.css ->")));
   await commands.get("codexUiCustomizer.remove")();
   assert.equal(await fs.readFile(css, "utf8"), original);

@@ -9,8 +9,10 @@ const { transformRspackHistory, verifyRspackHistoryModules } = require("../src/f
 const { parse, factories } = require("../src/webview/rspack-modules");
 const { createStartupChat } = require("../src/features/history/runtime/startup-chat");
 const { loadExtension } = require("./helpers/extension-host");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
+const { rebuildRspack } = require("./helpers/rebuild-rspack");
 
-const versions = ["26.1201.41126", "26.1204.51411"];
+const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238"];
 const fixtures = versions.map(version => require(`./fixtures/codex-rspack-${version}.json`));
 const chunk = modules => `export const __rspack_esm_ids=[]; export const __webpack_modules__={${modules.join(",")}};`;
 
@@ -22,6 +24,7 @@ async function setup(t, fixture) {
   await fs.writeFile(path.join(root, "webview/index.html"), '<script type="module" src="./assets/vendor.js"></script><script type="module" src="./assets/boot.js"></script>');
   await fs.writeFile(path.join(assets, "vendor.js"), chunk([]));
   const names = ["history", "history2", "query", "workspace", "router", "routes"];
+  if (fixture.modules.fo2r) names.push("scope");
   const table = Object.fromEntries(names.map((_, i) => [i + 1, "reviewed"]));
   await fs.writeFile(path.join(assets, "boot.js"), `import * as peer from "./vendor.js";
     const runtime=()=>{}; runtime.miniCssF=id=>id+".css"; var modules={launch(e,t,r){${names.map((_, i) => `r.e(${i + 1});`).join("")}}}; runtime.m=modules;
@@ -29,11 +32,12 @@ async function setup(t, fixture) {
     runtime.O(void 0,[1],()=>runtime("launch"));
     export {runtime as __webpack_require__, peer as __rspack_esm_ids};`);
   const modules = fixture.modules;
-  const contents = [chunk([modules.WjL2]), chunk([modules.WjL2]), chunk([modules.u0fC, modules.Q840 ?? modules.xIlt]),
-    chunk([modules.ndjw]), chunk([modules.Ywss]), chunk([modules.ad0f])];
+  const contents = [chunk([modules.WjL2]), chunk([modules.WjL2]), chunk([modules.u0fC, ...[modules.Q840 ?? modules.xIlt].filter(Boolean)]),
+    chunk([modules.ndjw]), chunk([modules.Ywss ?? modules.eBxJ]), chunk([modules.ad0f])];
+  if (modules.fo2r) contents.push(chunk([modules.fo2r]));
   const files = names.map((_, i) => path.join(assets, `async/${i + 1}.reviewed.js`));
   await Promise.all(files.map((file, i) => fs.writeFile(file, contents[i])));
-  return { root, files, contents, target: { query: files[2], workspace: files[3], router: files[4], routes: files[5] } };
+  return { root, files, contents, target: { query: files[2], workspace: files[3], router: files[4], routes: files[5], scope: files[6], moduleFiles: files } };
 }
 
 for (const fixture of fixtures) {
@@ -77,6 +81,7 @@ for (const fixture of fixtures) {
       host.setSetting("pins.enabled", pins);
       host.setSetting("startupChat.enabled", startup);
       const applied = await host.commands.get("codexUiCustomizer.apply")();
+      assert.ok(applied, host.errors.join("\n"));
       for (const [name, enabled] of [["directoryFilter", directory], ["pins", pins], ["startupChat", startup]]) {
         assert.equal(applied[name].state, enabled ? "reload-pending" : "unapplied", `${name}: ${applied[name].reason}`);
       }
@@ -92,6 +97,25 @@ for (const fixture of fixtures) {
     for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
   });
 }
+
+for (const fixture of fixtures) test(`${fixture.version}: renamed graph applies, upgrades, reports its generation and restores`, async t => {
+  const rebuilt = rebuildRspack(fixture);
+  const f = await setup(t, rebuilt);
+  const host = await loadExtension(f.root, false, { version: fixture === fixtures.at(-1) ? "27.1.1" : fixture.version, settings: {
+    "directoryFilter.enabled": true, "pins.enabled": true, "startupChat.enabled": true,
+  } });
+  t.after(host.dispose);
+  const applied = await host.commands.get("codexUiCustomizer.apply")();
+  assert.ok(applied, host.errors.join("\n"));
+  assert.equal(applied.directoryFilter.state, "reload-pending", applied.directoryFilter.reason);
+  assert.equal(applied.startupChat.state, "reload-pending", applied.startupChat.reason);
+  assert.equal(applied.directoryFilter.adapter, "rspack-history-v1");
+  assert.equal((await host.commands.get("codexUiCustomizer.apply")()).changed, false);
+  const status = await host.commands.get("codexUiCustomizer.showTarget")();
+  assert.match(status.directoryFilter.reason, /adapter=rspack-history-v1/);
+  await host.commands.get("codexUiCustomizer.remove")();
+  for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
+});
 
 test("startup highlight setting keeps the existing default and is machine scoped", () => {
   const manifest = require("../package.json");
@@ -143,8 +167,8 @@ test("Apply upgrades a verified previous Rspack revision and Remove restores the
   for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
 });
 
-test("26.1204 startup adapts the atom snapshot and waits for loaded, idle history", () => {
-  const source = transformRspackHistory(chunk([fixtures[1].modules.WjL2]), { history: true, startup: true });
+for (const fixture of fixtures.slice(1)) test(`${fixture.version} startup adapts the atom snapshot and waits for loaded, idle history`, () => {
+  const source = transformRspackHistory(chunk([fixture.modules.WjL2]), { history: true, startup: true });
   const factory = factories(parse(source)).find(node => node.key.name === "WjL2").value;
   const header = factory.body.body.find(node => node.id?.name === "__cucRspackStartupHeader");
   assert.match(source.slice(header.start, header.end), /const items=__cucRspackNativeItems\(query.data\?\?\[\]\)/);
@@ -175,4 +199,42 @@ test("26.1204 startup adapts the atom snapshot and waits for loaded, idle histor
   update({ data: rows, isFetched: true, isLoading: false, isFetching: false }); flush();
   assert.equal(navigated.length, 1);
   assert.equal(timers.size, 0);
+});
+
+test("26.1212 verifies its separate scope and rejects mixed dependencies", async t => {
+  const f = await setup(t, fixtures[2]);
+  await verifyRspackHistoryModules(f.target, { startupChat: true });
+  for (const [index, module, role] of [
+    [2, fixtures[1].modules.u0fC, "query"],
+    [3, fixtures[1].modules.ndjw, "workspace"],
+    [4, fixtures[1].modules.Ywss, "router"],
+    [5, fixtures[1].modules.ad0f, "routes"],
+    [6, fixtures[1].modules.xIlt, "scope"],
+  ]) {
+    await fs.writeFile(f.files[index], chunk([module]));
+    await assert.rejects(verifyRspackHistoryModules(f.target, { startupChat: true }), new RegExp(`${role} module structure`));
+    await fs.writeFile(f.files[index], f.contents[index]);
+  }
+});
+
+test("restoration uses verified backups even after native dependencies change generation", async t => {
+  const f = await setup(t, fixtures[2]);
+  const manager = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: f.root, packageJSON: { version: fixtures[2].version } }), storageRoot: path.join(f.root, "restore-backups") });
+  assert.equal((await manager.reconcile(true, true, true)).state, "reload-pending");
+  await fs.writeFile(f.files[2], 'export const __webpack_modules__={newQuery(e,t){return ["recent-conversations-meta","refreshRecentConversations"]}};');
+  const reopened = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: f.root }), storageRoot: path.join(f.root, "restore-backups") });
+  assert.equal((await reopened.reconcile(false, false, false)).state, "reload-pending");
+  for (let i = 0; i < 2; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
+  assert.match(await fs.readFile(f.files[2], "utf8"), /newQuery/);
+});
+
+test("an unsupported workspace does not prevent independently verified pins", async t => {
+  const f = await setup(t, fixtures[2]);
+  await fs.writeFile(f.files[3], f.contents[3].replace("rootPaths", "changedRootPaths"));
+  const manager = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: f.root, packageJSON: { version: fixtures[2].version } }), storageRoot: path.join(f.root, "fallback-backups") });
+  const result = await manager.reconcile(true, false, true);
+  assert.equal(result.features.directoryFilter.state, "unsupported");
+  assert.equal(result.features.pins.state, "reload-pending");
+  await manager.reconcile(false, false, false);
+  for (let i = 0; i < 2; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
 });

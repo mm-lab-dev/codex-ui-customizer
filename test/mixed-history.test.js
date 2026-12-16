@@ -10,6 +10,7 @@ const reviewed = require("./fixtures/codex-mixed-26.1021.json");
 
 async function setup(t) {
   const f = await fixture(t);
+  f.extension.packageJSON.version = "26.1021.22027";
   const assets = path.join(f.extension.extensionPath, "webview/assets");
   const storageRoot = path.join(f.root, "directory-backups");
   const manager = new DirectoryFilterManager({ getExtension: () => f.extension, storageRoot });

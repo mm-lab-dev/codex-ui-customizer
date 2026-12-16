@@ -1,0 +1,7 @@
+[
+  { "min": "26.1007.21434", "maxExclusive": "26.1111.21308", "adapter": "esm-mixed-history-v1" },
+  { "min": "26.1111.21308", "maxExclusive": "26.1117.31558", "adapter": "esm-native-header-v1" },
+  { "min": "26.1117.31558", "maxExclusive": "26.1120.50957", "adapter": "esm-history-popup-v1" },
+  { "min": "26.1120.50957", "maxExclusive": "26.1201.41126", "adapter": "esm-native-header-v1" },
+  { "min": "26.1201.41126", "maxExclusive": null, "adapter": "rspack-history-v1" }
+]

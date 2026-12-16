@@ -1,5 +1,25 @@
 # Change Log
 
+## 0.7.2
+
+- Route unregistered newer Codex releases to the latest adapter generation, including when its registered version range has an upper bound. Keep structural validation and reject unsupported historical gaps or invalid versions.
+
+## 0.7.1
+
+- Select the history adapter from explicit Codex version ranges, then validate only the selected adapter's structure. Structural mismatches never fall back to another generation.
+- Keep structural changes as the reason for adding generation boundaries. Centralize inclusive lower and exclusive upper bounds, reject invalid/overlapping registrations, and retain version-independent verified-backup restoration.
+
+## 0.7.0
+
+- Select separate history adapters by structural generation, independently of Codex version numbers, and report the selected adapter in status.
+- Resolve Rspack module IDs and reviewed public exports from normalized factory structures and import edges, including renamed modules and moved or merged chunks.
+- Keep build variants in generation-local metadata, reject unknown/ambiguous contracts and conflicting dependencies, and preserve verified-backup restoration after native dependencies change.
+
+## 0.6.23
+
+- Support folder filtering, pins, and startup chat on Windows Codex 26.1212.32238 after its internal module IDs, exports, and atom-hook chunk changed.
+- Verify the new build with a separate reviewed profile while preserving the 26.1201/26.1204 adapters and rejecting mixed dependencies.
+
 ## 0.6.22
 
 - Add `startupChat.highlightEnabled` (default `true`) to hide the bold title and triangle independently of automatic startup navigation.

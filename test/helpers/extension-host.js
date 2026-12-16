@@ -41,7 +41,7 @@ async function loadExtension(root, fileLinksEnabled = false, options = {}) {
       onDidChangeConfiguration: fn => { configEvents.push(fn); return disposable; },
     },
     extensions: {
-      getExtension: () => ({ id: "openai.chatgpt", extensionPath: root, packageJSON: { version: options.version ?? "fixture", main: "./out/extension.js" } }),
+      getExtension: () => ({ id: "openai.chatgpt", extensionPath: root, packageJSON: { version: options.version ?? "26.1111.21308", main: "./out/extension.js" } }),
       onDidChange: fn => { extensionEvents.push(fn); return disposable; },
     },
     commands: {

@@ -6,7 +6,7 @@ const { parse, factories } = require("../src/webview/rspack-modules");
 const { fingerprint } = require("../src/compatibility/structural-match");
 const { transformRspackHistory } = require("../src/features/history/adapters/rspack-history");
 const { discoverWebview } = require("../src/webview/webview-layout");
-const { discoverRspackHistoryFiles } = require("../src/features/history/adapters/rspack-history");
+const { discoverRspackHistoryFiles, verifyRspackHistoryModules } = require("../src/features/history/adapters/rspack-history");
 const [browser, extensionRoot, outputDirectory] = process.argv.slice(2);
 const mode = process.argv[5] ?? "combined";
 if (!["combined", "startup-only", "startup-off", "highlight-off"].includes(mode)) throw Error("Unknown history verification mode.");
@@ -26,17 +26,21 @@ for (const name of ["react", "react-dom"])
 
 async function main() {
   const paths = await discoverRspackHistoryFiles(await discoverWebview(path.resolve(extensionRoot)));
+  const resolution = await verifyRspackHistoryModules(paths, { startupChat: true });
+  const workspaceId = resolution.modules.workspace.id;
+  const nativeExport = (role, name) => resolution.modules[role].exports[resolution.profile.exports[name]];
   for (const sourceFile of paths.history) {
     const name = path.basename(sourceFile, ".js");
     const original = fs.readFileSync(sourceFile, "utf8");
-    const originalFactory = factories(parse(original)).find((node) => node.key.name === "WjL2").value;
+    const latest = resolution.profile.id === "atom-snapshot-v2";
+    const originalFactory = factories(parse(original)).find((node) => (node.key.name ?? node.key.value) === resolution.modules.history.id).value;
     const originalInline = originalFactory.body.body.find(
       (node) =>
         node.type === "FunctionDeclaration" &&
         original.slice(node.start, node.end).includes("header.recentTasks.seeAll"),
     );
-    const source = transformRspackHistory(original, { history: mode !== "startup-only", startup: mode !== "startup-off", startupHighlight: mode !== "highlight-off" });
-    const factory = factories(parse(source)).find((node) => node.key.name === "WjL2").value;
+    const source = transformRspackHistory(original, { history: mode !== "startup-only", startup: mode !== "startup-off", startupHighlight: mode !== "highlight-off", resolution });
+    const factory = factories(parse(source)).find((node) => (node.key.name ?? node.key.value) === resolution.modules.history.id).value;
     const at = (node) => source.slice(node.start, node.end);
     const functions = factory.body.body.filter((node) => node.type === "FunctionDeclaration");
     const atomSnapshot = functions.some((node) => node.id.name === "__cucRspackStartupQuery");
@@ -112,7 +116,7 @@ async function main() {
         "routeCheck",
         "queryHook",
         "headerEnv",
-        "classnames",
+        ...(latest ? [] : ["classnames"]),
         "heading",
         "jsx",
         "backButton",
@@ -156,6 +160,7 @@ const jsxsFn=(type,{children,...props},key)=>React.createElement(type,{...props,
 const jsx={jsx:jsxFn,jsxs:jsxsFn,Fragment:React.Fragment},react=React;
 const compiler={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for("react.memo_cache_sentinel")),[])};
 const intl={A:()=>({formatMessage:value=>value.defaultMessage})},callbacks={p8:()=>null},empty=()=>null;
+callbacks.p=callbacks.p8;
 const projects={work:{rootPaths:["C:/work"]}},projectSignal={},progressSignal={},titleSignal={},pinAtom={u:{}};
 const records=[
  {hostId:"local",conversationId:"one",cwd:"C:/Work",title:"Release checklist",recencyAt:5},
@@ -164,19 +169,22 @@ const records=[
  {hostId:"local",conversationId:"nested",cwd:"C:/work/sub",title:"Nested project",recencyAt:25}
 ];
 const keyFor=row=>({hostId:row.hostId,threadId:row.conversationId});
-const items=rows=>React.useMemo(()=>rows.map(conversation=>({kind:"local",key:JSON.stringify(keyFor(conversation)),conversation})),[rows]);
+const items=rows=>React.useMemo(()=>rows.map(conversation=>({kind:"local",key:JSON.stringify(keyFor(conversation)),at:conversation.recencyAt,conversation})),[rows]);
 const scope={
  Ul:signal=>{check(signal===projectSignal,"Workspace export");return projects},
  _U:(signal,keys)=>signal===progressSignal?[]:keys.map(key=>({...key,title:records.find(row=>row.hostId===key.hostId&&row.conversationId===key.threadId)?.title})),
  gh:()=>()=>{}
 };
-const load=id=>{check(id==="ndjw","Workspace module");return {Gv:projectSignal}};load.m={};
+scope.y=scope.Ul;scope._=scope._U;scope.g=scope.gh;
+${resolution.modules.scope.exports.map((name, i) => `scope[${JSON.stringify(name)}]=scope[${JSON.stringify(resolution.profile.roles.scope.exports[i])}];`).join("\n")}
+const load=id=>{check(id===${JSON.stringify(workspaceId)},"Workspace module");return {[${JSON.stringify(nativeExport("workspace", "projects"))}]:projectSignal}};load.m={};
 const matcher={o:(title,term)=>title?.toLowerCase().includes(term)};
-const dropdown={ms:{Section:"section"}};
+const dropdown={ms:{Section:"section"},m:{Section:"section"}};
 const search=({searchQuery,onQueryChange})=>jsxFn("input",{id:"recent-tasks-search",value:searchQuery,onChange:()=>{},onInput:event=>onQueryChange(event.target.value)});
 const flatKeys=item=>[keyFor(item.conversation)],itemKey=item=>item.key;
 const dedupe=()=>entries=>[...new Map(entries.map(entry=>[entry.key,entry])).values()];
 const cancelHook={xi:()=>({cancelPendingWorktree:()=>{}})},pendingStart={Y:empty},pendingRow={C:empty},pendingActivation={r:()=>{}},dateLabel={A:empty};
+cancelHook.x=cancelHook.xi;pendingActivation.a=pendingActivation.r;
 let clicks=0,closed=0,currentRoute={pathname:"/",search:""},query=${JSON.stringify(atomSnapshot ? { isFetched: false, isLoading: true, isFetching: true } : { isSuccess: false, isFetching: true })},navigated=[];
 query.data=records;
 const localRow={h:({conversationId,hostId,titleSuffix,onClick})=>jsxFn("div",{"data-native-row":"",onClick:()=>{clicks++;onClick?.()},children:[
@@ -184,10 +192,16 @@ const localRow={h:({conversationId,hostId,titleSuffix,onClick})=>jsxFn("div",{"d
  jsxFn("span",{children:titleSuffix},"suffix")
 ]})};
 const routeCheck={n:pathname=>pathname==="/"},headerEnv={U:null},classnames={A:(...parts)=>parts.filter(Boolean).join(" ")},heading=()=>jsxFn("span",{children:"Chats"}),backButton=empty,buttonModule={$:props=>jsxFn("button",props)},trailing={t:empty},headerSettings={B:empty},viewAll=()=>{},message={A:empty},newTask=()=>{};
+routeCheck[${JSON.stringify(nativeExport("routes", "isHome"))}]=routeCheck.n;
 let setPopupOpen,popupComponent;
 function historyTrigger(){const[open,setOpen]=React.useState(false);setPopupOpen=setOpen;return open?jsxFn(popupComponent,{localConversations:records,onClose:()=>closed++}):null}
 const router={zy:()=>currentRoute,RQ:()=>currentRoute.pathname.startsWith("/local/")?{params:{conversationId:currentRoute.pathname.split("/").pop()}}:null,Zp:()=>navigate};
+router.YW=router.zy;router.Sq=router.RQ;router.Ic=router.Zp;
+router[${JSON.stringify(nativeExport("router", "location"))}]=router.zy;
+router[${JSON.stringify(nativeExport("router", "match"))}]=router.RQ;
+router[${JSON.stringify(nativeExport("router", "navigate"))}]=router.Zp;
 const queryHook={H:()=>query};
+queryHook[${JSON.stringify(nativeExport("query", "conversations"))}]=queryHook.H;
 const navigate=(pathname,options)=>{navigated.push({pathname,options});currentRoute={pathname,search:""};render()};
 const mockValues={compiler,intl,callbacks,router,react,keyFor,titleSignal,scope,matcher,empty,jsx,dropdown,search,flatKeys,progressSignal,cancelHook,itemKey,dedupe,localRow,dateLabel,pendingRow,pendingStart,viewAll,message,newTask,routeCheck,queryHook,headerEnv,classnames,heading,backButton,buttonModule,historyTrigger,trailing,headerSettings,pinAtom,pendingActivation};
 ${[...aliases].map(([name, value]) => "var " + name + "=mockValues." + value + ";").join("\n")}
@@ -202,7 +216,7 @@ const wait=(ms=40)=>new Promise(resolve=>setTimeout(resolve,ms));
 const pin=(host,id)=>[...document.querySelectorAll("[data-cuc-history-row]")].find(row=>row.dataset.cucHistoryKey===JSON.stringify([host,id]))?.querySelector("[data-cuc-pin-control]");
 async function verify(){
  ${mode === "highlight-off" ? `
- localStorage.clear();render();load.m.ndjw=()=>{};
+ localStorage.clear();render();load.m[${JSON.stringify(workspaceId)}]=()=>{};
  query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
  check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup still navigates with highlight disabled");
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
@@ -212,7 +226,7 @@ async function verify(){
  check(errors.length===0,errors.join(" | "));return;
  ` : ""}
  ${mode === "startup-only" ? `
- localStorage.clear();render();load.m.ndjw=()=>{};
+ localStorage.clear();render();load.m[${JSON.stringify(workspaceId)}]=()=>{};
  query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
  check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup-only navigation");
  check(!document.querySelector('[data-cuc-pin-control]')&&!document.querySelector('[data-cuc-directory-scope]'),"No disabled controls");
@@ -222,7 +236,7 @@ async function verify(){
  check(onlyMarked.querySelector('[data-cuc-startup-icon]').textContent==="▷"&&getComputedStyle(onlyMarked.querySelector('.truncate')).fontWeight==="600","Startup-only triangle and bold title");
  check(errors.length===0,errors.join(" | "));return;
  ` : mode === "startup-off" ? `
- localStorage.clear();render();load.m.ndjw=()=>{};
+ localStorage.clear();render();load.m[${JSON.stringify(workspaceId)}]=()=>{};
  query={data:records,isFetched:true,isLoading:false,isSuccess:true,isFetching:false};render();await wait(400);
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
  check(!document.querySelector('[data-cuc-startup-icon]')&&!document.querySelector('[data-cuc-startup-row="true"]'),"Disabled startup has no marker");
@@ -231,7 +245,7 @@ async function verify(){
  ` : ""}
  localStorage.clear();render();await wait();
  check(document.querySelector('[data-cuc-scope="directory"]').disabled,"No workspace fallback");
- load.m.ndjw=()=>{};render();await wait(280);
+ load.m[${JSON.stringify(workspaceId)}]=()=>{};render();await wait(280);
  check(!navigated.length,"Startup while loading");
  const controls=document.querySelector("[data-cuc-directory-scope]");
  check(controls&&controls.textContent==="allcwd","Original compact all/cwd");

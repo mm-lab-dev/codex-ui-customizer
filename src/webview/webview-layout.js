@@ -72,7 +72,7 @@ async function discoverWebview(extensionPath, { legacyOnly = false } = {}) {
   if (entries.length === 1) return { kind: "single-entry", root, htmlFile, html, entry: entries[0], entryCount: entries.length };
   const bootstrap = identifyRspack(entries);
   if (!bootstrap) throw Error("Unsupported WebView: could not identify a unique Rspack bootstrap.");
-  return { kind: "rspack", root, htmlFile, html, entry: bootstrap, entryCount: entries.length };
+  return { kind: "rspack", root, htmlFile, html, entry: bootstrap, entries, entryCount: entries.length };
 }
 
 module.exports = { discoverWebview, localFile };

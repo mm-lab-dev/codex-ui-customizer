@@ -59,7 +59,7 @@ function asyncReferences(source) {
   return [...source.matchAll(/\b[\w$]+\.e\(\s*(\d+|"\d+"|'\d+')\s*\)/g)].map(match => match[1].replace(/["']/g, ""));
 }
 
-async function walkStartupChunks(layout, levels, inspectChunk) {
+async function walkStartupChunks(layout, levels, inspectChunk, { maxChunks = 12000, maxBytes = 768 * 1024 * 1024 } = {}) {
   const { ast, source } = layout.entry;
   const { binding, table } = findChunkLoader(ast);
   let exposesRegistry = false;
@@ -71,14 +71,19 @@ async function walkStartupChunks(layout, levels, inspectChunk) {
   const startup = startupFactory(ast, binding);
   let frontier = asyncReferences(source.slice(startup.start, startup.end));
   const visited = new Set();
+  let bytes = 0;
   for (let depth = 0; depth < levels && frontier.length; depth++) {
     const next = [];
     const references = [...new Set(frontier)].filter(id => table.has(id) && !visited.has(id));
     for (let offset = 0; offset < references.length; offset += 32) {
       const batch = await Promise.all(references.slice(offset, offset + 32).map(async id => {
         visited.add(id);
+        if (visited.size > maxChunks) throw unsupported("startup graph exceeds the chunk limit");
         const file = await localFile(layout.root, table.get(id));
-        return { file, source: await fs.readFile(file, "utf8") };
+        const source = await fs.readFile(file, "utf8");
+        bytes += Buffer.byteLength(source);
+        if (bytes > maxBytes) throw unsupported("startup graph exceeds the byte limit");
+        return { file, source };
       }));
       for (const { file, source } of batch) {
         next.push(...asyncReferences(source));
