@@ -53,7 +53,7 @@ async function snapshot({ target, source, options, validate = true }) {
 
 }
 
-module.exports = { id: "esm-native-header-v1", catalogAdapter,
+module.exports = { catalogAdapter,
  probe: ({ target, source }) => {
    if (target.rspack || source.includes("cloudtasksQuery") || discoverHistoricalHeader(source, target.catalogPath)) return null;
    try { return discoverHeader(source); }

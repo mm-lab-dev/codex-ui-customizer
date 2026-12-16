@@ -1,5 +1,10 @@
 # Change Log
 
+## 0.7.3
+
+- Number adapters consecutively by version range as `generation-1` through `generation-5`. Each range has its own adapter ID even when implementation helpers are shared.
+- Report numbered IDs in status and new backups, retain old-backup restoration, and keep unregistered newer versions on the latest number.
+
 ## 0.7.2
 
 - Route unregistered newer Codex releases to the latest adapter generation, including when its registered version range has an upper bound. Keep structural validation and reject unsupported historical gaps or invalid versions.

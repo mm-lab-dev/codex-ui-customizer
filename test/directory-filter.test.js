@@ -344,7 +344,7 @@ test("unsupported catalog reports the installed version and update guidance with
     assert.ok(inspected.reason.includes("internal structure"));
     assert.ok(inspected.reason.includes("Check for updates to Codex Customizer and Codex, then run Apply again."));
     assert.ok(inspected.reason.includes(version === "26.1007.21434"
-      ? "selects esm-mixed-history-v1, but its structure does not match"
+      ? "selects generation-1, but its structure does not match"
       : "Details: Unsupported IDE workspace catalog export."));
     assert.deepEqual(await f.manager.reconcile(true, false, false), inspected);
   }

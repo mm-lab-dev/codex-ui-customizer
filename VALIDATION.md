@@ -1,5 +1,24 @@
 # Customization validation
 
+## Consecutively numbered range adapters — 0.7.3 — 2026-12-16 (Asia/Tokyo)
+
+Each of the five chronological version ranges now has its own numbered adapter,
+`generation-1` through `generation-5`. Ranges 2 and 4 have distinct adapter IDs
+and entry modules even though they reuse implementation helpers. Shared processing
+is under `implementations/`; its names do not identify adapter generations.
+The module resolver no longer assigns a structural generation ID.
+
+Range validation rejects reused, skipped or chronologically reversed numbers.
+Status and new backup records use numbered IDs. Older named backups remain
+restorable, including without version metadata. Valid version metadata is used
+only to label older backups in status and never authorizes restoration.
+
+All **255 tests passed**, including distinct IDs for ranges 2/4, invalid numbering,
+renamed-module Apply/repeat/status/Remove, future-version selection of generation 5,
+and old named-backup labeling/restoration. Local log:
+`.tmp/numbered-generation-tests.log`. Official-package/browser checks were not
+repeated for this adapter identity and module-organization change.
+
 ## Unregistered newer versions — 0.7.2 — 2026-12-16 (Asia/Tokyo)
 
 Unregistered newer Codex releases select the latest generation, including when

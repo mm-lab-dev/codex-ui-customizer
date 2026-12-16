@@ -1,10 +1,11 @@
 "use strict";
 
 const adapters = Object.freeze([
-  require("./generations/rspack-history"),
-  require("./generations/mixed-history"),
-  require("./generations/historical-popup"),
-  require("./generations/native-header"),
+  require("./generations/generation-1"),
+  require("./generations/generation-2"),
+  require("./generations/generation-3"),
+  require("./generations/generation-4"),
+  require("./generations/generation-5"),
 ]);
 const ranges = require("./generation-ranges.json");
 
@@ -36,6 +37,11 @@ function validateRanges(table, registry = adapters) {
         throw Error("Unsupported history generation configuration: overlapping version ranges.");
     }
   }
+  const ordered = [...table].sort((left, right) => compareVersions(left.min, right.min));
+  for (const [index, range] of ordered.entries()) {
+    if (range.adapter !== `generation-${index + 1}`)
+      throw Error("Unsupported history generation configuration: version ranges must use consecutive generation numbers in chronological order.");
+  }
 }
 
 function selectGeneration(version, table = ranges, registry = adapters) {
@@ -53,7 +59,7 @@ function selectGeneration(version, table = ranges, registry = adapters) {
   return registry.find(adapter => adapter.id === match.adapter);
 }
 
-// Structural changes determine when maintainers add a generation boundary.
+// Each version range has its own consecutive generation number.
 // Runtime selection uses version ranges only. A failed structural check never
 // redirects the operation to a different generation.
 function selectHistoryAdapter(context, registry = adapters, table = ranges) {

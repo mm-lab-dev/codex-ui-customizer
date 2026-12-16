@@ -1,4 +1,14 @@
-# Release 0.7.2
+# Release 0.7.3
+
+Numbers adapters consecutively per chronological version range as generation 1
+through 5. Common implementations are separate from adapter identities; ranges 2
+and 4 retain distinct IDs. Newer unregistered versions still use generation 5.
+Old named backups remain restorable. All 255 tests passed.
+
+Artifacts: `dist/codex-customizer-0.7.3.vsix` and its `.sha256` sidecar.
+Installed extensions and Marketplace were not changed.
+
+## Release 0.7.2
 
 Routes unregistered newer Codex versions to the latest generation, including
 bounded or unordered registrations, while retaining structural validation and

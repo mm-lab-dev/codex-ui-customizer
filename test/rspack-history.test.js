@@ -109,10 +109,10 @@ for (const fixture of fixtures) test(`${fixture.version}: renamed graph applies,
   assert.ok(applied, host.errors.join("\n"));
   assert.equal(applied.directoryFilter.state, "reload-pending", applied.directoryFilter.reason);
   assert.equal(applied.startupChat.state, "reload-pending", applied.startupChat.reason);
-  assert.equal(applied.directoryFilter.adapter, "rspack-history-v1");
+  assert.equal(applied.directoryFilter.adapter, "generation-5");
   assert.equal((await host.commands.get("codexUiCustomizer.apply")()).changed, false);
   const status = await host.commands.get("codexUiCustomizer.showTarget")();
-  assert.match(status.directoryFilter.reason, /adapter=rspack-history-v1/);
+  assert.match(status.directoryFilter.reason, /adapter=generation-5/);
   await host.commands.get("codexUiCustomizer.remove")();
   for (let i = 0; i < f.files.length; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
 });
@@ -236,5 +236,22 @@ test("an unsupported workspace does not prevent independently verified pins", as
   assert.equal(result.features.directoryFilter.state, "unsupported");
   assert.equal(result.features.pins.state, "reload-pending");
   await manager.reconcile(false, false, false);
+  for (let i = 0; i < 2; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
+});
+
+test("old named backups report a numbered adapter and remain restorable without version metadata", async t => {
+  const f = await setup(t, fixtures[2]);
+  const storageRoot = path.join(f.root, "numbered-backups");
+  const manager = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: f.root, packageJSON: { version: fixtures[2].version } }), storageRoot });
+  assert.equal((await manager.reconcile(true)).state, "reload-pending");
+  const target = await manager.target({ validateCatalog: false });
+  for (const file of target.targets) {
+    const record = JSON.parse(await fs.readFile(file.recordFile, "utf8"));
+    assert.equal(record.generation, "generation-5");
+    await fs.writeFile(file.recordFile, JSON.stringify({ ...record, generation: "rspack-history-v1" }));
+  }
+  assert.equal((await manager.inspectCombined(false, false, false)).adapter, "generation-5");
+  const reopened = new DirectoryFilterManager({ getExtension: () => ({ extensionPath: f.root }), storageRoot });
+  assert.equal((await reopened.reconcile(false, false, false)).state, "reload-pending");
   for (let i = 0; i < 2; i++) assert.equal(await fs.readFile(f.files[i], "utf8"), f.contents[i]);
 });

@@ -16,7 +16,6 @@ function probe({ target, source }) {
 }
 
 module.exports = {
-  id: "rspack-history-v1",
   probe,
   async snapshot({ target, options }) {
     const { directoryFilter, pins, startupChat, startupHighlight } = options;

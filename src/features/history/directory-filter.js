@@ -9,8 +9,8 @@ const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
 const { discoverWebview } = require("../../webview/webview-layout");
 const { discoverRspackHistoryFiles } = require("./adapters/rspack-history");
-const { selectHistoryAdapter } = require("./adapters/generation-registry");
-const { catalogAdapter } = require("./adapters/generations/native-header");
+const { selectHistoryAdapter, selectGeneration } = require("./adapters/generation-registry");
+const { catalogAdapter } = require("./adapters/implementations/native-header");
 
 const { createDirectoryFilterRuntime, transformDirectoryFilter } = require("./adapters/legacy-sidebar");
 
@@ -150,7 +150,15 @@ class DirectoryFilterManager {
     const target = await this.target({ validateCatalog: false, discoverDependencies: validate });
     if (!validate) {
       const files = await Promise.all((target.targets ?? [target]).map(file => this.snapshotFile(file, () => { throw Error("Unrecognized directory-filter customization."); }, false)));
-      return { ...target, ...(target.targets ? { files, patched: files.some(file => file.patched) } : files[0]), generation: files[0]?.record?.generation };
+      const recorded = files[0]?.record?.generation;
+      let generation = /^generation-[1-9]\d*$/.test(recorded ?? "") ? recorded : undefined;
+      // Old backups used implementation names. Version lookup is only for
+      // the status label; failure must never prevent verified restoration.
+      if (!generation) {
+        try { generation = selectGeneration(this.getExtension()?.packageJSON?.version).id; }
+        catch { /* Restoration does not require a valid version. */ }
+      }
+      return { ...target, ...(target.targets ? { files, patched: files.some(file => file.patched) } : files[0]), generation };
     }
     const source = await this.readOriginal(target.targets?.[0] ?? target);
     const context = { target, source, options, validate, version: this.getExtension()?.packageJSON?.version };

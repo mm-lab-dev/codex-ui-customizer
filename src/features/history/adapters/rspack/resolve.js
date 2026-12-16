@@ -86,7 +86,7 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
       forward.set(before, after); reverse.set(after, before);
     }
   }
-  return { generation: "rspack-history-v1", profile, modules: Object.fromEntries(Object.entries(modules).map(([role, record]) =>
+  return { profile, modules: Object.fromEntries(Object.entries(modules).map(([role, record]) =>
     [role, { id: record.id, file: record.file, exports: graph.describe(record).exports }])),
     history: [...new Set(histories.map(record => record.file))] };
 }

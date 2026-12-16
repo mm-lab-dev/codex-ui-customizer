@@ -32,6 +32,6 @@ async function mixedHistorySnapshot(target, source, layout, directoryFilter, sta
     return history ? transformHistoricalHistory(patched, target.catalogPath, projects, layout, { directoryFilter, pins }) : patched;
   }, true, revision);
 }
-module.exports = { id: "esm-mixed-history-v1",
+module.exports = {
  probe: ({ target, source, options }) => target.rspack ? null : discoverMixedHistory(source, Boolean(target.splitHistory), options.startupChat),
  snapshot({ target, source, options, selection }) { return mixedHistorySnapshot.call(this, target, source, selection, options.directoryFilter, options.startupChat, options.pins); } };

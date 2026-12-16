@@ -27,12 +27,11 @@ for (const fixture of fixtures) {
     chunks.reverse();
     chunks.forEach((entry, i) => { entry.file = `moved/chunk-${i}.js`; });
     const resolution = resolveGraph(chunks, { startupChat: true });
-    assert.equal(resolution.generation, "rspack-history-v1");
     assert.equal(resolution.profile.reviewedVersion, fixture.version);
     assert.equal(resolution.modules.workspace.id, rebuilt.renamed.get("ndjw"));
     const original = chunk(rebuilt.modules.WjL2);
     const selected = selectHistoryAdapter({ target: { rspack: true }, source: original, options: {}, version: fixture.version });
-    assert.equal(selected.adapter.id, "rspack-history-v1");
+    assert.equal(selected.adapter.id, "generation-5");
     const generated = transformRspackHistory(original, { history: true, startup: true, resolution });
     const factory = factories(parse(generated))[0].value;
     const at = node => generated.slice(node.start, node.end);
@@ -88,9 +87,9 @@ test("version ranges select a generation, then only its structure is checked", a
   const native = await read("codex-ide-header-26.1123.92249.txt");
   const historical = await read("codex-startup-26.1117-header.txt");
   const mixed = require("./fixtures/codex-mixed-26.1021.json");
-  assert.equal(selectHistoryAdapter({ target: {}, source: native, options: {}, version: "26.1123.92249" }).adapter.id, "esm-native-header-v1");
-  assert.equal(selectHistoryAdapter({ target: { catalogPath: "./app-initial-83cfc9b74f22.js" }, source: historical, options: {}, version: "26.1117.31558" }).adapter.id, "esm-history-popup-v1");
-  assert.equal(selectHistoryAdapter({ target: { splitHistory: true }, source: mixed.header.source, options: {}, version: "26.1021.22027" }).adapter.id, "esm-mixed-history-v1");
+  assert.equal(selectHistoryAdapter({ target: {}, source: native, options: {}, version: "26.1123.92249" }).adapter.id, "generation-4");
+  assert.equal(selectHistoryAdapter({ target: { catalogPath: "./app-initial-83cfc9b74f22.js" }, source: historical, options: {}, version: "26.1117.31558" }).adapter.id, "generation-3");
+  assert.equal(selectHistoryAdapter({ target: { splitHistory: true }, source: mixed.header.source, options: {}, version: "26.1021.22027" }).adapter.id, "generation-1");
   assert.throws(() => selectHistoryAdapter({ target: {}, source: native, options: {}, version: "26.1212.32238" }), /structure does not match/);
   assert.throws(() => selectHistoryAdapter({ target: { rspack: true }, source: chunk('changed(e,t,n){return "new integration contract"}'), options: {}, version: "26.1212.32238" }), /structure does not match/);
 });
@@ -104,32 +103,47 @@ test("each generation range includes its lower bound and excludes its upper boun
       assert.equal(selectGeneration(range.maxExclusive).id, ranges[index + 1].adapter);
     }
   }
-  assert.equal(selectGeneration("27.1.1").id, "rspack-history-v1");
+  assert.equal(selectGeneration("27.1.1").id, "generation-5");
   assert.equal(compareVersions("26.1201.10", "26.1201.9"), 1);
   assert.throws(() => selectGeneration("26.1007.21433"), /no adapter version range/);
+});
+
+test("version ranges have independent consecutive numbers even when their implementations are shared", () => {
+  assert.deepEqual(ranges.map(range => range.adapter), ["generation-1", "generation-2", "generation-3", "generation-4", "generation-5"]);
+  const earlier = selectGeneration("26.1111.21308"), later = selectGeneration("26.1120.50957");
+  assert.equal(earlier.id, "generation-2");
+  assert.equal(later.id, "generation-4");
+  assert.notEqual(earlier, later);
+  const registry = [{ id: "generation-1" }, { id: "generation-2" }, { id: "generation-3" }];
+  for (const second of ["generation-1", "generation-3"]) {
+    assert.throws(() => validateRanges([
+      { min: "1.0.0", maxExclusive: "2.0.0", adapter: "generation-1" },
+      { min: "2.0.0", maxExclusive: null, adapter: second },
+    ], registry), /consecutive generation numbers/);
+  }
 });
 
 test("invalid versions and overlapping or broken range registrations are rejected", () => {
   for (const version of [undefined, "fixture", "26.1201", "26.1201.1-beta", "26.1201.1\n", "26.01.1", "26.1.9007199254740992"])
     assert.throws(() => selectGeneration(version), /Unsupported Codex version/);
-  const registry = [{ id: "a" }, { id: "b" }];
+  const registry = [{ id: "generation-1" }, { id: "generation-2" }];
   assert.throws(() => validateRanges([
-    { min: "1.0.0", maxExclusive: "3.0.0", adapter: "a" },
-    { min: "2.0.0", maxExclusive: null, adapter: "b" },
+    { min: "1.0.0", maxExclusive: "3.0.0", adapter: "generation-1" },
+    { min: "2.0.0", maxExclusive: null, adapter: "generation-2" },
   ], registry), /overlapping/);
-  assert.throws(() => validateRanges([{ min: "2.0.0", maxExclusive: "1.0.0", adapter: "a" }], registry), /reversed/);
+  assert.throws(() => validateRanges([{ min: "2.0.0", maxExclusive: "1.0.0", adapter: "generation-1" }], registry), /reversed/);
   assert.throws(() => validateRanges([{ min: "1.0.0", maxExclusive: null, adapter: "missing" }], registry), /unknown/);
 });
 
 test("unregistered newer releases use the latest generation even with bounded, unordered ranges", () => {
-  const registry = [{ id: "old" }, { id: "latest" }];
+  const registry = [{ id: "generation-1" }, { id: "generation-2" }];
   const table = [
-    { min: "2.0.0", maxExclusive: "3.0.0", adapter: "latest" },
-    { min: "1.0.0", maxExclusive: "1.5.0", adapter: "old" },
+    { min: "2.0.0", maxExclusive: "3.0.0", adapter: "generation-2" },
+    { min: "1.0.0", maxExclusive: "1.5.0", adapter: "generation-1" },
   ];
   for (const version of ["3.0.0", "3.0.1", "27.1.1"])
-    assert.equal(selectGeneration(version, table, registry).id, "latest");
-  assert.equal(selectGeneration("1.4.9", table, registry).id, "old");
+    assert.equal(selectGeneration(version, table, registry).id, "generation-2");
+  assert.equal(selectGeneration("1.4.9", table, registry).id, "generation-1");
   for (const version of ["0.9.9", "1.8.0"])
     assert.throws(() => selectGeneration(version, table, registry), /no adapter version range/);
 });
@@ -137,22 +151,22 @@ test("unregistered newer releases use the latest generation even with bounded, u
 test("unregistered future Codex selects the latest adapter and still validates its structure", () => {
   const source = chunk(fixtures.at(-1).modules.WjL2);
   for (const version of ["26.1216.99999", "27.1.1"]) {
-    assert.equal(selectHistoryAdapter({ version, source, target: { rspack: true }, options: {} }).adapter.id, "rspack-history-v1");
-    assert.throws(() => selectHistoryAdapter({ version, source: chunk('changed(e,t,n){return "unknown"}'), target: { rspack: true }, options: {} }), /selects rspack-history-v1, but its structure does not match/);
+    assert.equal(selectHistoryAdapter({ version, source, target: { rspack: true }, options: {} }).adapter.id, "generation-5");
+    assert.throws(() => selectHistoryAdapter({ version, source: chunk('changed(e,t,n){return "unknown"}'), target: { rspack: true }, options: {} }), /selects generation-5, but its structure does not match/);
   }
 });
 
 test("a structural mismatch never falls back to another generation", () => {
   const calls = [];
   const registry = [
-    { id: "a", probe: () => { calls.push("a"); return null; } },
-    { id: "b", probe: () => { calls.push("b"); return {}; } },
+    { id: "generation-1", probe: () => { calls.push("a"); return null; } },
+    { id: "generation-2", probe: () => { calls.push("b"); return {}; } },
   ];
   const table = [
-    { min: "1.0.0", maxExclusive: "2.0.0", adapter: "a" },
-    { min: "2.0.0", maxExclusive: null, adapter: "b" },
+    { min: "1.0.0", maxExclusive: "2.0.0", adapter: "generation-1" },
+    { min: "2.0.0", maxExclusive: null, adapter: "generation-2" },
   ];
-  assert.throws(() => selectHistoryAdapter({ version: "1.5.0" }, registry, table), /selects a, but its structure does not match/);
+  assert.throws(() => selectHistoryAdapter({ version: "1.5.0" }, registry, table), /selects generation-1, but its structure does not match/);
   assert.deepEqual(calls, ["a"]);
 });
 
