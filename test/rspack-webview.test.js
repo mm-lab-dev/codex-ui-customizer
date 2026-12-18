@@ -12,6 +12,7 @@ const { discoverRspackHistoryFiles } = require("../src/features/history/adapters
 const { createHistoryBridge } = require("../src/features/history/adapters/historical-history-header");
 const { mountHistoryControls } = require("../src/features/history/runtime/history-dom");
 const { createHistoryUI } = require("../src/features/history/runtime/history-ui");
+const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 
 test("the original pin UI retains host-aware pins saved by the popup UI", () => {
   const key = "codex-ui-customizer.history-popup.v1.pins";
@@ -189,10 +190,31 @@ test("startup discovery follows the current chunk table and ignores unreferenced
   await fs.writeFile(path.join(assets, "boot.renamed.js"), bootstrap + "\n" + loader);
   await fs.writeFile(path.join(asyncDir, "11.start.js"), "export function start(require){require.e(47);require.e(241)}");
   for (const id of [47, 241, 792]) {
-    await fs.writeFile(path.join(asyncDir, `${id}.${files[id]}.js`), 'export const labels=["recent-tasks-search","header.recentTasks.seeAll"];');
+    await fs.writeFile(path.join(asyncDir, `${id}.${files[id]}.js`), 'export const labels=["localConversations","mergedTasks","open-recent-tasks-menu"];');
   }
   const found = await discoverRspackHistoryFiles(await discoverWebview(root));
   assert.deepEqual(found.history.map(file => path.basename(file)), ["47.history-one.js", "241.history-two.js"]);
+});
+
+test("failed history discovery is shared across feature fallbacks and refreshed on the next request", async t => {
+  const { root, assets, bootstrap } = await setup(t);
+  await fs.mkdir(path.join(assets, "async"));
+  await fs.writeFile(path.join(assets, "boot.renamed.js"), bootstrap + '\nvar modules={launch(e,t,r){r.e(1)}};runtime.m=modules;runtime.u=id=>`assets/async/${id}.${({1:"one"})[id]}.js`;runtime.O(void 0,[1],()=>runtime("launch"));');
+  const file = path.join(assets, "async/1.one.js");
+  await fs.writeFile(file, "export const unrelated=true;");
+  const layout = await discoverWebview(root), manager = new DirectoryFilterManager({ getExtension: () => null });
+  const readFile = fs.readFile;
+  let reads = 0;
+  t.mock.method(fs, "readFile", async (...args) => { if (args[0] === file) reads++; return readFile(...args); });
+  manager.inspectCombined = async () => {
+    try { await manager.rspackTarget(layout, false); return { state: "unapplied" }; }
+    catch (error) { return { state: "unsupported", reason: error.message }; }
+  };
+  assert.equal((await manager.inspect(true, true, true)).state, "unsupported");
+  assert.equal(reads, 1);
+  await fs.writeFile(file, 'export const labels=["localConversations","mergedTasks","open-recent-tasks-menu"];');
+  assert.equal((await manager.inspect(true, true, true)).state, "unapplied");
+  assert.equal(reads, 2);
 });
 
 test("new file-link handler preserves the native opener and rejects an unverified file predicate", async () => {

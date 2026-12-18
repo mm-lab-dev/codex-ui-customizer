@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const { createHash, randomUUID } = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const { discoverWebview } = require("../../webview/webview-layout");
 const { discoverRspackHistoryFiles } = require("./adapters/rspack-history");
 const { selectHistoryAdapter, selectGeneration } = require("./adapters/generation-registry");
@@ -23,6 +24,7 @@ const within = (root, file) => {
 class DirectoryFilterManager {
   constructor({ getExtension, storageRoot = path.join(os.homedir(), ".codex", "codex-ui-customizer", "directory-filter") }) {
     Object.assign(this, { getExtension, storageRoot });
+    this.discoveryFailures = new AsyncLocalStorage();
   }
   async webviewEntry(legacyOnly = true) {
     const extension = this.getExtension();
@@ -72,7 +74,16 @@ class DirectoryFilterManager {
   async rspackTarget(layout, dependencies = true) {
     const key = digest(layout.entry.file + "\n" + layout.entry.source);
     if (this.rspackDiscovery?.key !== key || dependencies && !this.rspackDiscovery.complete) {
-      this.rspackDiscovery = { key, complete: dependencies, paths: await discoverRspackHistoryFiles(layout, { dependencies }) };
+      const failures = this.discoveryFailures.getStore(), failureKey = key + ":" + dependencies;
+      if (failures?.has(failureKey)) throw failures.get(failureKey);
+      try {
+        this.rspackDiscovery = { key, complete: dependencies, paths: await discoverRspackHistoryFiles(layout, { dependencies }) };
+      } catch (error) {
+        // Reuse failure only within this operation's feature fallback checks.
+        // A subsequent request must see changed chunks even if bootstrap is unchanged.
+        if (/Unsupported|ENOENT/.test(error.message)) failures?.set(failureKey, error);
+        throw error;
+      }
     }
     const { history, moduleFiles } = this.rspackDiscovery.paths;
     for (const file of [...history, ...(dependencies ? moduleFiles : [])]) {
@@ -168,6 +179,10 @@ class DirectoryFilterManager {
   }
   async legacySnapshot() { return this.snapshotFile(await this.legacyTarget(), transformDirectoryFilter, false); }
   async featureOperation(method, enabled, startupChat, pins, startupHighlight = true) {
+    return this.discoveryFailures.run(new Map(), () =>
+      this.featureOperationWithinRequest(method, enabled, startupChat, pins, startupHighlight));
+  }
+  async featureOperationWithinRequest(method, enabled, startupChat, pins, startupHighlight = true) {
     const disabled = { state: "unapplied", changed: false, reason: "Disabled in Settings." };
     const requested = (enabled ? 1 : 0) | (pins ? 2 : 0) | (startupChat ? 4 : 0);
     const flags = mask => [Boolean(mask & 1), Boolean(mask & 4), Boolean(mask & 2), startupHighlight];

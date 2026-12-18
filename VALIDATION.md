@@ -1,5 +1,30 @@
 # Customization validation
 
+## Windows Codex 26.1215 and resilient discovery — 0.7.4 — 2026-12-18 (Asia/Tokyo)
+
+All **261 tests passed**. Four reviewed Rspack versions cover simultaneous
+module/export renaming, reversed namespace declarations and relocated/merged
+chunks. Meaningful field changes, conflicting definitions and mixed dependencies
+remain rejected. Discovery failure is shared within one feature operation and
+retried on the next request after a chunk changes.
+
+The official Windows x64 **26.1215.22330** isolated package passed **63/63** checks:
+all seven feature combinations, generated-code validation, idempotent Apply and
+byte-exact Remove. Logs: `.tmp/1215-fixed-check.json`, `.tmp/1215-all-tests.log`.
+A Windows EPERM on a temporary state-file rename occurred in an intermediate
+suite run; the unchanged final rerun passed all tests.
+
+Chrome verified both native history copies in all four modes, both copies after
+ID/export renaming and import reordering, and both native 26.1212 copies in
+combined mode: 12 pages. The new native search function executes React.useId;
+popup mocks use a body portal. Services, input primitive and popup trigger remain
+mocked. Signed-in VS Code, Remote-SSH and current Linux/macOS packages were not
+exercised. See `reports/codex-26.1215-compatibility.ja.md` for details.
+
+The 0.7.4 VSIX was built successfully; all 50 runtime/manifest files match the
+working tree byte-for-byte. SHA-256:
+`e9d711659300096a5f8e47791b272417ebeec46475551ca462430e655f24c61e`.
+
 ## Consecutively numbered range adapters — 0.7.3 — 2026-12-16 (Asia/Tokyo)
 
 Each of the five chronological version ranges now has its own numbered adapter,

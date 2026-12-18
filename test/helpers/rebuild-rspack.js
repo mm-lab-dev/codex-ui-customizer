@@ -6,7 +6,7 @@ const { visit } = require("../../src/compatibility/visit");
 
 // Rename every module ID, including opaque dependencies, plus every public
 // export of the reviewed producers and all corresponding consumer references.
-function rebuildRspack(fixture, { exports = true } = {}) {
+function rebuildRspack(fixture, { exports = true, reorderImports = false } = {}) {
   const sources = Object.fromEntries(Object.entries(fixture.modules).map(([id, text]) =>
     [id, `export const __webpack_modules__={${text}};`]));
   const descriptions = Object.fromEntries(Object.entries(sources).map(([id, source]) =>
@@ -31,6 +31,17 @@ function rebuildRspack(fixture, { exports = true } = {}) {
     }
     let result = source;
     for (const [start, end, replacement] of edits.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + replacement + result.slice(end);
+    if (reorderImports) {
+      const factory = factories(parse(result))[0].value, current = describeFactory(factory), changes = [];
+      const imports = [...current.namespaces].reverse().map(([node, value]) => `${value.kind} ${result.slice(node.start, node.end)};`).join("\n");
+      for (const statement of factory.body.body) {
+        if (statement.type !== "VariableDeclaration" || !statement.declarations.some(node => current.namespaces.has(node))) continue;
+        const retained = statement.declarations.filter(node => !current.namespaces.has(node));
+        changes.push([statement.start, statement.end, retained.length ? `${statement.kind} ${retained.map(node => result.slice(node.start, node.end)).join(",")};` : ""]);
+      }
+      changes.push([factory.body.start + 1, factory.body.start + 1, imports]);
+      for (const [start, end, replacement] of changes.sort((a, b) => b[0] - a[0] || b[1] - a[1])) result = result.slice(0, start) + replacement + result.slice(end);
+    }
     // Keep fixture lookup keys; only bundled code knows the renamed IDs.
     modules[id] = result.slice(result.indexOf("{") + 1, result.lastIndexOf("}"));
   }

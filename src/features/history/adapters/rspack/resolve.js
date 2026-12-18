@@ -5,7 +5,7 @@ const { factories, parse } = require("../../../../webview/rspack-modules");
 const profiles = require("./profiles.json");
 
 const anchors = {
-  history: ["recent-tasks-search", "header.recentTasks.seeAll"],
+  history: ["localConversations", "mergedTasks", "open-recent-tasks-menu"],
   query: ["recent-conversations-meta", "refreshRecentConversations"],
   router: ["useNavigate() may be used only", "useMatch() may be used only"],
   workspace: ["LOCAL_PROJECTS", "rootPaths"],
@@ -36,7 +36,12 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
     Object.entries(profile.roles.history.links).find(([, value]) => value === role)?.[0]];
   const queries = graph.candidates(anchors.query);
   const options = [];
+  let reviewedHistory = false;
   for (const profile of profiles) {
+    try {
+      if (signature(historyDescription, "history", profile, graph.exports) !== profile.roles.history.signature) continue;
+      reviewedHistory = true;
+    } catch { continue; }
     const matches = queries.filter(record => {
       if (record.id !== referenced(profile, "query")) return false;
       try { return signature(graph.describe(record), "query", profile, graph.exports) === profile.roles.query.signature; }
@@ -46,7 +51,7 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
     if (ids.size > 1) throw Error("Unsupported IDE Rspack: ambiguous query modules.");
     if (matches.length) options.push({ profile, query: matches[0] });
   }
-  if (options.length !== 1) throw unsupported("query");
+  if (options.length !== 1) throw unsupported(reviewedHistory ? "query" : "history");
   const { profile, query } = options[0];
   graph.get(query.id);
   const modules = { query };
@@ -122,4 +127,10 @@ function resolveHistory(source, resolution) {
   return selected[0];
 }
 
-module.exports = { resolveGraph, resolveHistory, anchors };
+function exportedHeader(description, slot) {
+  if (slot != null) return description.exportedFunctions.get(description.exports[slot]);
+  const candidates = [...new Set(description.exportedFunctions.values())];
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+module.exports = { resolveGraph, resolveHistory, exportedHeader, anchors };

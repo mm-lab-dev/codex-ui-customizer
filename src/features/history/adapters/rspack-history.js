@@ -46,7 +46,8 @@ async function discoverRspackHistoryFiles(layout, { dependencies = true } = {}) 
 
 async function verifyRspackHistoryModules(target, options = {}) {
   const files = target.moduleFiles ?? [...new Set([target.query, target.router, target.workspace, target.scope, target.routes].filter(Boolean))];
-  const chunks = await Promise.all(files.map(async file => ({ file, source: await fs.readFile(file, "utf8") })));
+  const originals = new Map((options.originals ?? []).map(entry => [entry.file, entry.source]));
+  const chunks = await Promise.all(files.map(async file => ({ file, source: originals.get(file) ?? await fs.readFile(file, "utf8") })));
   const digest = createHash("sha256");
   digest.update(String(Boolean((options.directoryFilter ?? true) || options.startupChat)));
   for (const chunk of chunks) { digest.update(chunk.file); digest.update("\0"); digest.update(chunk.source); digest.update("\0"); }

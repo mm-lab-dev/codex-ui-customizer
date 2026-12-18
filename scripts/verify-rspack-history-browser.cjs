@@ -32,7 +32,8 @@ async function main() {
   for (const sourceFile of paths.history) {
     const name = path.basename(sourceFile, ".js");
     const original = fs.readFileSync(sourceFile, "utf8");
-    const latest = resolution.profile.id === "atom-snapshot-v2";
+    const dynamicSearch = resolution.profile.id === "atom-snapshot-v3";
+    const latest = ["atom-snapshot-v2", "atom-snapshot-v3"].includes(resolution.profile.id);
     const originalFactory = factories(parse(original)).find((node) => (node.key.name ?? node.key.value) === resolution.modules.history.id).value;
     const originalInline = originalFactory.body.body.find(
       (node) =>
@@ -77,7 +78,7 @@ async function main() {
         "titleSignal",
         "scope",
         "matcher",
-        "empty",
+        ...(dynamicSearch ? [] : ["empty"]),
         "jsx",
         "empty",
         "dropdown",
@@ -141,10 +142,15 @@ async function main() {
       "dateLabel",
       "localRow",
     ]);
+    const nativeSearch = dynamicSearch ? functions.find(node => at(node).includes(".useId)()")) : null;
+    if (nativeSearch) {
+      bind(nativeSearch, ["compiler", "intl", "react", "buttonModule", "dynamicIcon", "asset", "legacyIcon", "jsx", "dropdown"], [nativeSearch.id.name]);
+      aliases.delete(nativeSearch.id.name);
+    }
     const pieces = factory.body.body.filter(
       (node) =>
         node.id?.name.startsWith("__cuc") ||
-        [inline, header, popup, wrappedItems].includes(node) ||
+        [inline, header, popup, wrappedItems, nativeSearch].includes(node) ||
         node.declarations?.some((item) => item.id.name.startsWith("__cuc")),
     );
     const html = `<!doctype html><html lang="en"><meta charset="utf-8">
@@ -159,8 +165,8 @@ const jsxFn=(type,props,key)=>React.createElement(type,{...props,key:key??Object
 const jsxsFn=(type,{children,...props},key)=>React.createElement(type,{...props,key:key??props.key},...children);
 const jsx={jsx:jsxFn,jsxs:jsxsFn,Fragment:React.Fragment},react=React;
 const compiler={c:size=>React.useMemo(()=>Array(size).fill(Symbol.for("react.memo_cache_sentinel")),[])};
-const intl={A:()=>({formatMessage:value=>value.defaultMessage})},callbacks={p8:()=>null},empty=()=>null;
-callbacks.p=callbacks.p8;
+const intl={A:()=>({formatMessage:value=>value.defaultMessage}),w:()=>({formatMessage:value=>value.defaultMessage}),s:()=>null},callbacks={p8:()=>null},empty=()=>null;
+callbacks.p=callbacks.p8;empty.W=empty;
 const projects={work:{rootPaths:["C:/work"]}},projectSignal={},progressSignal={},titleSignal={},pinAtom={u:{}};
 const records=[
  {hostId:"local",conversationId:"one",cwd:"C:/Work",title:"Release checklist",recencyAt:5},
@@ -179,7 +185,8 @@ scope.y=scope.Ul;scope._=scope._U;scope.g=scope.gh;
 ${resolution.modules.scope.exports.map((name, i) => `scope[${JSON.stringify(name)}]=scope[${JSON.stringify(resolution.profile.roles.scope.exports[i])}];`).join("\n")}
 const load=id=>{check(id===${JSON.stringify(workspaceId)},"Workspace module");return {[${JSON.stringify(nativeExport("workspace", "projects"))}]:projectSignal}};load.m={};
 const matcher={o:(title,term)=>title?.toLowerCase().includes(term)};
-const dropdown={ms:{Section:"section"},m:{Section:"section"}};
+const dropdown={ms:{Section:"section"},m:{Section:"section"},z:({trailingContent,...props})=>jsxsFn("div",{children:[jsxFn("input",{...props,onInput:props.onChange,onChange:()=>{}}),trailingContent]})};
+const dynamicIcon={b:empty},asset={Q:null},legacyIcon={A:empty};
 const search=({searchQuery,onQueryChange})=>jsxFn("input",{id:"recent-tasks-search",value:searchQuery,onChange:()=>{},onInput:event=>onQueryChange(event.target.value)});
 const flatKeys=item=>[keyFor(item.conversation)],itemKey=item=>item.key;
 const dedupe=()=>entries=>[...new Map(entries.map(entry=>[entry.key,entry])).values()];
@@ -191,10 +198,10 @@ const localRow={h:({conversationId,hostId,titleSuffix,onClick})=>jsxFn("div",{"d
  jsxFn("span",{className:"truncate",children:records.find(row=>row.conversationId===conversationId&&row.hostId===hostId)?.title},"title"),
  jsxFn("span",{children:titleSuffix},"suffix")
 ]})};
-const routeCheck={n:pathname=>pathname==="/"},headerEnv={U:null},classnames={A:(...parts)=>parts.filter(Boolean).join(" ")},heading=()=>jsxFn("span",{children:"Chats"}),backButton=empty,buttonModule={$:props=>jsxFn("button",props)},trailing={t:empty},headerSettings={B:empty},viewAll=()=>{},message={A:empty},newTask=()=>{};
+const routeCheck={n:pathname=>pathname==="/"},headerEnv={U:null},classnames={A:(...parts)=>parts.filter(Boolean).join(" ")},heading=()=>jsxFn("span",{children:"Chats"}),backButton=empty,buttonModule={$:props=>jsxFn("button",props)},trailing={t:empty},headerSettings={B:empty},viewAll=()=>{},message=${dynamicSearch ? "intl" : "{A:empty}"},newTask=()=>{};
 routeCheck[${JSON.stringify(nativeExport("routes", "isHome"))}]=routeCheck.n;
 let setPopupOpen,popupComponent;
-function historyTrigger(){const[open,setOpen]=React.useState(false);setPopupOpen=setOpen;return open?jsxFn(popupComponent,{localConversations:records,onClose:()=>closed++}):null}
+function historyTrigger(){const[open,setOpen]=React.useState(false);setPopupOpen=setOpen;return open?ReactDOM.createPortal(jsxFn(popupComponent,{localConversations:records,onClose:()=>closed++}),document.body):null}
 const router={zy:()=>currentRoute,RQ:()=>currentRoute.pathname.startsWith("/local/")?{params:{conversationId:currentRoute.pathname.split("/").pop()}}:null,Zp:()=>navigate};
 router.YW=router.zy;router.Sq=router.RQ;router.Ic=router.Zp;
 router[${JSON.stringify(nativeExport("router", "location"))}]=router.zy;
@@ -203,7 +210,7 @@ router[${JSON.stringify(nativeExport("router", "navigate"))}]=router.Zp;
 const queryHook={H:()=>query};
 queryHook[${JSON.stringify(nativeExport("query", "conversations"))}]=queryHook.H;
 const navigate=(pathname,options)=>{navigated.push({pathname,options});currentRoute={pathname,search:""};render()};
-const mockValues={compiler,intl,callbacks,router,react,keyFor,titleSignal,scope,matcher,empty,jsx,dropdown,search,flatKeys,progressSignal,cancelHook,itemKey,dedupe,localRow,dateLabel,pendingRow,pendingStart,viewAll,message,newTask,routeCheck,queryHook,headerEnv,classnames,heading,backButton,buttonModule,historyTrigger,trailing,headerSettings,pinAtom,pendingActivation};
+const mockValues={dynamicIcon,asset,legacyIcon,compiler,intl,callbacks,router,react,keyFor,titleSignal,scope,matcher,empty,jsx,dropdown,search,flatKeys,progressSignal,cancelHook,itemKey,dedupe,localRow,dateLabel,pendingRow,pendingStart,viewAll,message,newTask,routeCheck,queryHook,headerEnv,classnames,heading,backButton,buttonModule,historyTrigger,trailing,headerSettings,pinAtom,pendingActivation};
 ${[...aliases].map(([name, value]) => "var " + name + "=mockValues." + value + ";").join("\n")}
 const ${factory.params[2].name}=load;
 ${pieces.map(at).join("\n")}
@@ -265,7 +272,8 @@ async function verify(){
  pin("remote","one").click();await wait();
  check(pin("remote","one").getAttribute("aria-pressed")==="true"&&!clicks&&!closed,"Host-aware pin action");
  check(getComputedStyle(pin("remote","one")).opacity==="1","Pinned icon visible");
- const field=document.querySelector("#recent-tasks-search");
+ const field=document.querySelector("[data-cuc-history-popup] input");
+ ${dynamicSearch ? 'check(field.id && field.id!=="recent-tasks-search","Native generated search ID");' : ""}
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,"Nested");
  field.dispatchEvent(new Event("input",{bubbles:true}));await wait();
  check(document.querySelectorAll("[data-cuc-history-popup] [data-cuc-history-row]").length===1,"Native search");
@@ -281,7 +289,7 @@ async function verify(){
  const confirm=[...document.querySelectorAll("[data-cuc-pin-menu] button")].find(button=>button.textContent==="Unpin all chats");
  check(confirm,"Original clear-pins confirmation");confirm.click();await wait();
  check(localStorage.getItem("codex-ui-customizer.history-popup.v1.pins")==="[]","Clear all stored pins");
- const currentSearch=document.querySelector("#recent-tasks-search");
+ const currentSearch=document.querySelector("[data-cuc-history-popup] input");
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(currentSearch,"");
  currentSearch.dispatchEvent(new Event("input",{bubbles:true}));await wait();
  records[0]={...records[0],recencyAt:200};query={...query,data:[...records]};render();await wait();

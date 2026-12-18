@@ -1,5 +1,12 @@
 # Change Log
 
+## 0.7.4
+
+- Support Windows Codex 26.1215.22330 in generation 5, including its generated search ID and revised native history components.
+- Discover history through behavior anchors and locate the header through its reviewed public export, avoiding removed UI IDs and arguments.
+- Normalize namespace declaration order as well as module IDs and reviewed exports, while retaining semantic and dependency validation.
+- Share failed discovery across feature fallback checks within one request; retry discovery on the next request.
+
 ## 0.7.3
 
 - Number adapters consecutively by version range as `generation-1` through `generation-5`. Each range has its own adapter ID even when implementation helpers are shared.

@@ -1,4 +1,20 @@
-# Release 0.7.3
+# Release 0.7.4
+
+Supports Windows Codex 26.1215.22330 within generation 5. History discovery no
+longer requires the fixed search ID or removed header argument; it validates the
+reviewed public header export and native dependency graph. Namespace declaration
+order is normalized alongside module IDs and reviewed exports. Failed discovery
+is shared within an operation and retried on subsequent requests.
+
+All 261 tests and 63 isolated official-package checks passed. Chrome verified
+12 pages, including the native generated search ID, portal-mounted popup,
+renamed/reordered latest build and 26.1212 regression. Native services and UI
+primitives are mocked; signed-in VS Code was not exercised.
+
+Artifacts: `dist/codex-customizer-0.7.4.vsix` and its `.sha256` sidecar.
+Installed extensions and Marketplace were not changed.
+
+## Release 0.7.3
 
 Numbers adapters consecutively per chronological version range as generation 1
 through 5. Common implementations are separate from adapter identities; ranges 2

@@ -12,13 +12,13 @@ const { parse, factories, walkStartupChunks } = require("../src/webview/rspack-m
 const { rebuildRspack } = require("./helpers/rebuild-rspack");
 
 const chunk = text => `export const __webpack_modules__={${text}};`;
-const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238"];
+const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330"];
 const fixtures = versions.map(version => require(`./fixtures/codex-rspack-${version}.json`));
 const chunksFor = fixture => Object.entries(fixture.modules).map(([id, text]) => ({ file: id + ".js", source: chunk(text) }));
 
 for (const fixture of fixtures) {
   test(`${fixture.version}: generation and graph survive renamed module IDs, exports and relocated producers`, () => {
-    const rebuilt = rebuildRspack(fixture);
+    const rebuilt = rebuildRspack(fixture, { reorderImports: true });
     let chunks = chunksFor(rebuilt);
     // Move/reorder files and merge the scope producer with an unrelated peer.
     const scopeFixtureId = ["Q840", "xIlt", "fo2r"].find(id => rebuilt.modules[id]);
@@ -29,7 +29,7 @@ for (const fixture of fixtures) {
     const resolution = resolveGraph(chunks, { startupChat: true });
     assert.equal(resolution.profile.reviewedVersion, fixture.version);
     assert.equal(resolution.modules.workspace.id, rebuilt.renamed.get("ndjw"));
-    const original = chunk(rebuilt.modules.WjL2);
+    const original = chunk(rebuilt.modules.WjL2 ?? rebuilt.modules.njNY);
     const selected = selectHistoryAdapter({ target: { rspack: true }, source: original, options: {}, version: fixture.version });
     assert.equal(selected.adapter.id, "generation-5");
     const generated = transformRspackHistory(original, { history: true, startup: true, resolution });
@@ -149,7 +149,7 @@ test("unregistered newer releases use the latest generation even with bounded, u
 });
 
 test("unregistered future Codex selects the latest adapter and still validates its structure", () => {
-  const source = chunk(fixtures.at(-1).modules.WjL2);
+  const source = chunk(fixtures.at(-1).modules.WjL2 ?? fixtures.at(-1).modules.njNY);
   for (const version of ["26.1216.99999", "27.1.1"]) {
     assert.equal(selectHistoryAdapter({ version, source, target: { rspack: true }, options: {} }).adapter.id, "generation-5");
     assert.throws(() => selectHistoryAdapter({ version, source: chunk('changed(e,t,n){return "unknown"}'), target: { rspack: true }, options: {} }), /selects generation-5, but its structure does not match/);

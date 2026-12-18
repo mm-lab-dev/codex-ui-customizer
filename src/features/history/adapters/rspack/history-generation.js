@@ -2,7 +2,7 @@
 
 const { parse } = require("../../../../webview/rspack-modules");
 const { visit } = require("../../../../compatibility/visit");
-const { resolveHistory } = require("./resolve");
+const { resolveHistory, exportedHeader } = require("./resolve");
 const { createHeaderDirectoryFilter } = require("../directory-filter-header");
 const { createConversationPins } = require("../../runtime/conversation-pins");
 const { PIN_STYLE } = require("../../runtime/pin-style");
@@ -41,7 +41,8 @@ function transformRspackHistory(source, { history, startup, directoryFilter = hi
     if (matches.length !== 1) throw Error("Unsupported IDE Rspack " + label + ".");
     return matches[0];
   };
-  const header = one(text => text.includes("desktopDeepLinkConversationId"), "startup header");
+  const header = exportedHeader(description, profile.exports.header);
+  if (!header) throw Error("Unsupported IDE Rspack exported header.");
   const items = one(text => text.includes("localConversations") && text.includes("useMemo"), "conversation list hook");
   const edits = [[header.id.start, header.id.end, "__cucRspackNativeHeader"]];
   let extra = `\nvar __cucRspackWorkspace=${workspaceId ? `()=>${scope}.${atom}(${load}(${JSON.stringify(workspaceId)}).${projects})` : "()=>({})"};

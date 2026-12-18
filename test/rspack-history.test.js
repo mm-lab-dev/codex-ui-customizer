@@ -12,7 +12,7 @@ const { loadExtension } = require("./helpers/extension-host");
 const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 const { rebuildRspack } = require("./helpers/rebuild-rspack");
 
-const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238"];
+const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330"];
 const fixtures = versions.map(version => require(`./fixtures/codex-rspack-${version}.json`));
 const chunk = modules => `export const __rspack_esm_ids=[]; export const __webpack_modules__={${modules.join(",")}};`;
 
@@ -32,8 +32,8 @@ async function setup(t, fixture) {
     runtime.O(void 0,[1],()=>runtime("launch"));
     export {runtime as __webpack_require__, peer as __rspack_esm_ids};`);
   const modules = fixture.modules;
-  const contents = [chunk([modules.WjL2]), chunk([modules.WjL2]), chunk([modules.u0fC, ...[modules.Q840 ?? modules.xIlt].filter(Boolean)]),
-    chunk([modules.ndjw]), chunk([modules.Ywss ?? modules.eBxJ]), chunk([modules.ad0f])];
+  const contents = [chunk([modules.WjL2 ?? modules.njNY]), chunk([modules.WjL2 ?? modules.njNY]), chunk([modules.u0fC, ...[modules.Q840 ?? modules.xIlt].filter(Boolean)]),
+    chunk([modules.ndjw]), chunk([modules.Ywss ?? modules.eBxJ ?? modules.tUnq]), chunk([modules.ad0f])];
   if (modules.fo2r) contents.push(chunk([modules.fo2r]));
   const files = names.map((_, i) => path.join(assets, `async/${i + 1}.reviewed.js`));
   await Promise.all(files.map((file, i) => fs.writeFile(file, contents[i])));
@@ -99,7 +99,7 @@ for (const fixture of fixtures) {
 }
 
 for (const fixture of fixtures) test(`${fixture.version}: renamed graph applies, upgrades, reports its generation and restores`, async t => {
-  const rebuilt = rebuildRspack(fixture);
+  const rebuilt = rebuildRspack(fixture, { reorderImports: true });
   const f = await setup(t, rebuilt);
   const host = await loadExtension(f.root, false, { version: fixture === fixtures.at(-1) ? "27.1.1" : fixture.version, settings: {
     "directoryFilter.enabled": true, "pins.enabled": true, "startupChat.enabled": true,
@@ -168,8 +168,9 @@ test("Apply upgrades a verified previous Rspack revision and Remove restores the
 });
 
 for (const fixture of fixtures.slice(1)) test(`${fixture.version} startup adapts the atom snapshot and waits for loaded, idle history`, () => {
-  const source = transformRspackHistory(chunk([fixture.modules.WjL2]), { history: true, startup: true });
-  const factory = factories(parse(source)).find(node => node.key.name === "WjL2").value;
+  const id = fixture.modules.WjL2 ? "WjL2" : "njNY";
+  const source = transformRspackHistory(chunk([fixture.modules[id]]), { history: true, startup: true });
+  const factory = factories(parse(source)).find(node => node.key.name === id).value;
   const header = factory.body.body.find(node => node.id?.name === "__cucRspackStartupHeader");
   assert.match(source.slice(header.start, header.end), /const items=__cucRspackNativeItems\(query.data\?\?\[\]\)/);
   const normalizer = factory.body.body.find(node => node.id?.name === "__cucRspackStartupQuery");

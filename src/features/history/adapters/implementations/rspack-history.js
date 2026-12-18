@@ -2,13 +2,18 @@
 
 const { verifyRspackHistoryModules, transformRspackHistory } = require("../rspack-history");
 const { factories, parse } = require("../../../../webview/rspack-modules");
+const { describeFactory } = require("../../../../webview/rspack-graph");
+const { exportedHeader, anchors } = require("../rspack/resolve");
 
 function probe({ target, source }) {
   if (!target.rspack) return null;
   const contracts = factories(parse(source)).filter(property => {
+    if (!anchors.history.every(anchor => source.slice(property.start, property.end).includes(anchor))) return false;
+    const header = exportedHeader(describeFactory(property.value));
+    if (!header) return false;
     const functions = property.value.body.body.filter(node => node.type === "FunctionDeclaration");
     return [
-      ["desktopDeepLinkConversationId"], ["localConversations", "useMemo"],
+      ["localConversations", "useMemo"],
       ["autoFocusSearch", "useDeferredValue"], ["mergedTasks", "header.recentTasks.seeAll"],
     ].every(anchors => functions.some(node => anchors.every(anchor => source.slice(node.start, node.end).includes(anchor))));
   });
@@ -19,8 +24,9 @@ module.exports = {
   probe,
   async snapshot({ target, options }) {
     const { directoryFilter, pins, startupChat, startupHighlight } = options;
-    const resolution = await verifyRspackHistoryModules(target, options);
-    const revision = `29-rspack-history-${directoryFilter}-${pins}-${startupChat}-${Boolean(startupChat && startupHighlight)}`;
+    const originals = await Promise.all(target.targets.map(async file => ({ file: file.file, source: await this.readOriginal(file) })));
+    const resolution = await verifyRspackHistoryModules(target, { ...options, originals });
+    const revision = `30-rspack-history-${directoryFilter}-${pins}-${startupChat}-${Boolean(startupChat && startupHighlight)}`;
     const transform = source => transformRspackHistory(source, { history: directoryFilter || pins, directoryFilter, pins,
       startup: startupChat, startupHighlight, resolution });
     const files = await Promise.all(target.targets.map(file => this.snapshotFile(file, transform, true, revision)));
