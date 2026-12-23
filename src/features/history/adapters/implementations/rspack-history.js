@@ -26,7 +26,7 @@ module.exports = {
     const { directoryFilter, pins, startupChat, startupHighlight } = options;
     const originals = await Promise.all(target.targets.map(async file => ({ file: file.file, source: await this.readOriginal(file) })));
     const resolution = await verifyRspackHistoryModules(target, { ...options, originals });
-    const revision = `30-rspack-history-${directoryFilter}-${pins}-${startupChat}-${Boolean(startupChat && startupHighlight)}`;
+    const revision = `31-rspack-history-${directoryFilter}-${pins}-${startupChat}-${Boolean(startupChat && startupHighlight)}`;
     const transform = source => transformRspackHistory(source, { history: directoryFilter || pins, directoryFilter, pins,
       startup: startupChat, startupHighlight, resolution });
     const files = await Promise.all(target.targets.map(file => this.snapshotFile(file, transform, true, revision)));

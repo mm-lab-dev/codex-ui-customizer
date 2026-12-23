@@ -8,7 +8,7 @@ Customize OpenAI's official Codex extension for VS Code. Keep conversations orga
 
 ![Folder filtering, inline folder labels, and pinned conversations](resources/readme/conversations.png)
 
-- **all / cwd:** show every loaded conversation or only chats from the current workspace folders. `cwd` is selected initially.
+- **all / cwd:** show every loaded conversation or only chats from the current workspace folders. `all` shows the folder name next to each chat. `cwd` is selected initially.
 - **Pins:** hover a row to pin it. Pinned chats stay at the top of the selected scope; the open-chat header also offers pin/unpin. Use **… → Unpin all chats** to the left of **all / cwd** in the home header or conversation history to clear saved pins after confirmation, including chats outside the current filter or search. Chats are retained.
 - **Startup chat (optional):** automatically open the most recently active chat from the current workspace when Codex starts. This is off by default.
 
@@ -41,7 +41,7 @@ Message styling, folder filtering/pins, plain-text paste, and automatic applicat
 | `directoryFilter.enabled` | `true` | Folder scope |
 | `pins.enabled` | `true` | Persistent pins |
 | `startupChat.enabled` | `false` | Open the most recently active cwd chat at startup |
-| `startupChat.highlightEnabled` | `true` | Mark the startup candidate with a bold title and ▷ when startup chat is enabled |
+| `startupChat.highlightEnabled` | `true` | Mark the startup candidate with a bold title and a blue vertical bar when startup chat is enabled |
 | `plainTextPaste.enabled` | `true` | Ctrl+Shift+V plain-text paste |
 | `fileLinks.enabled` | `false` | VS Code file opening |
 | `fileLinks.excludedExtensions` | `[]` | Keep selected extensions in Codex's text handler |
@@ -75,7 +75,7 @@ This feature is **disabled by default**. To enable it, add this to VS Code User 
 Run **Codex Customizer: Apply**, wait for completion, then reload the window.
 
 - Open the chat with the most recent activity in the current workspace folders, including their subfolders. Chats from other folders are excluded.
-- On 26.1201.41126 and Windows 26.1204.51411 / 26.1212.32238 / 26.1215.22330 / 26.1218.51550, enabling startup chat also marks its next candidate with a **bold title and ▷** in the list. The marker follows history updates and includes a hover description.
+- On 26.1201.41126 and Windows 26.1204.51411 / 26.1212.32238 / 26.1215.22330 / 26.1218.51550, enabling startup chat also marks its next candidate with a **bold title and a blue vertical bar** in the list. The marker follows history updates and includes a hover description.
 - Set `codexUiCustomizer.startupChat.highlightEnabled` to `false` to hide only the highlight while keeping automatic startup navigation. Run **Apply** and reload to reflect this change.
 - The choice is the same whether **all** or **cwd** is selected, and ignores pin order. Folder filtering can be disabled separately.
 - If no matching chat is loaded, leave the new-chat screen as it is. This feature uses the history available in Codex and does not search for older chats.

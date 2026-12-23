@@ -10,7 +10,6 @@ function ui(startup = true) {
   const React = {
     createContext(value) { const context = { value, Provider: {} }; contexts.push(context); return context; },
     useContext: context => context.value,
-    cloneElement: (node, props) => ({ ...node, props: { ...node.props, ...props } }),
   };
   const latest = createStartupChat({ querySelector: () => ({ content: "/local/restored" }) }, {}).latest;
   let rows = [];
@@ -45,7 +44,10 @@ test("startup marker tracks workspace activity, preserves title data and keeps h
   history.header(rows, projects);
   for (const candidate of rows) assert.equal(history.row(candidate).props["data-cuc-startup-row"], candidate === latest ? "true" : undefined);
   const marked = history.row(latest);
-  assert.equal(marked.props.children[0].props.children, "▷");
+  const marker = marked.props.children[0].props;
+  assert.equal(marker.children, undefined);
+  assert.equal(marker.style.backgroundColor, "#3794ff");
+  assert.equal(marker["aria-label"], marker.title);
   assert.match(marked.props.children[0].props.title, /次回起動/);
   assert.equal(marked.props.children[1].props.children.props.titleSuffix, "native suffix");
   history.header([{ ...older, recencyAt: 10 }, latest], projects);

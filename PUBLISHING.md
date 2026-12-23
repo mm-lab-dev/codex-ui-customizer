@@ -1,4 +1,14 @@
-# Release 0.7.5
+# Release 0.7.6
+
+Restores folder labels in the Rspack history row and replaces the startup
+triangle with a blue bar. Revision 31 refreshes previously applied history
+customizations on Apply. Reload the VS Code window after Apply completes.
+
+The release files are `dist/codex-customizer-0.7.6.vsix` and
+`dist/codex-customizer-0.7.6.vsix.sha256`. See VALIDATION.md for coverage
+and the pre-publication checklist below for live UI checks.
+
+## Release 0.7.5
 
 Windows Codex 26.1218.51550 uses the existing generation 5 profile for 26.1215.
 The VSIX and SHA-256 sidecar are in `dist/` under `codex-customizer-0.7.5.vsix`

@@ -194,9 +194,8 @@ const cancelHook={xi:()=>({cancelPendingWorktree:()=>{}})},pendingStart={Y:empty
 cancelHook.x=cancelHook.xi;pendingActivation.a=pendingActivation.r;
 let clicks=0,closed=0,currentRoute={pathname:"/",search:""},query=${JSON.stringify(atomSnapshot ? { isFetched: false, isLoading: true, isFetching: true } : { isSuccess: false, isFetching: true })},navigated=[];
 query.data=records;
-const localRow={h:({conversationId,hostId,titleSuffix,onClick})=>jsxFn("div",{"data-native-row":"",onClick:()=>{clicks++;onClick?.()},children:[
- jsxFn("span",{className:"truncate",children:records.find(row=>row.conversationId===conversationId&&row.hostId===hostId)?.title},"title"),
- jsxFn("span",{children:titleSuffix},"suffix")
+const localRow={h:({conversationId,hostId,onClick})=>jsxFn("div",{"data-native-row":"",onClick:()=>{clicks++;onClick?.()},children:[
+ jsxFn("span",{className:"truncate",children:records.find(row=>row.conversationId===conversationId&&row.hostId===hostId)?.title},"title")
 ]})};
 const routeCheck={n:pathname=>pathname==="/"},headerEnv={U:null},classnames={A:(...parts)=>parts.filter(Boolean).join(" ")},heading=()=>jsxFn("span",{children:"Chats"}),backButton=empty,buttonModule={$:props=>jsxFn("button",props)},trailing={t:empty},headerSettings={B:empty},viewAll=()=>{},message=${dynamicSearch ? "intl" : "{A:empty}"},newTask=()=>{};
 routeCheck[${JSON.stringify(nativeExport("routes", "isHome"))}]=routeCheck.n;
@@ -221,6 +220,20 @@ const app=ReactDOM.createRoot(document.getElementById("root"));
 const render=()=>ReactDOM.flushSync(()=>app.render(jsxFn(React.StrictMode,{children:jsxFn(${header.id.name},{})})));
 const wait=(ms=40)=>new Promise(resolve=>setTimeout(resolve,ms));
 const pin=(host,id)=>[...document.querySelectorAll("[data-cuc-history-row]")].find(row=>row.dataset.cucHistoryKey===JSON.stringify([host,id]))?.querySelector("[data-cuc-pin-control]");
+function hasBlueBar(row){
+ const bar=row.querySelector("[data-cuc-startup-icon]");
+ return bar && !bar.textContent && bar.title && bar.offsetWidth===3 && bar.offsetHeight===16 && getComputedStyle(bar).backgroundColor==="rgb(55, 148, 255)";
+}
+function checkFolders(root){
+ const rows=root.querySelectorAll("[data-cuc-history-row]");
+ check(rows.length===(root===document?3:records.length),"Home preview or full popup count in all mode");
+ for(const row of rows){
+  const record=records.find(item=>row.dataset.cucHistoryKey===JSON.stringify([item.hostId,item.conversationId]));
+  const folder=row.querySelector("[data-cuc-folder]");
+  const host=record.hostId==="local"?"":record.hostId+": ";
+  check(folder?.offsetWidth>0&&folder.title===host+record.cwd&&folder.textContent===host+record.cwd.split("/").pop(),"Visible folder for "+record.title);
+ }
+}
 async function verify(){
  ${mode === "highlight-off" ? `
  localStorage.clear();render();load.m[${JSON.stringify(workspaceId)}]=()=>{};
@@ -240,7 +253,7 @@ async function verify(){
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
  const onlyMarked=document.querySelector('[data-cuc-history-popup] [data-cuc-startup-row="true"]');
  check(onlyMarked?.dataset.cucHistoryKey===JSON.stringify(["local","nested"]),"Startup-only popup marker");
- check(onlyMarked.querySelector('[data-cuc-startup-icon]').textContent==="▷"&&getComputedStyle(onlyMarked.querySelector('.truncate')).fontWeight==="600","Startup-only triangle and bold title");
+ check(hasBlueBar(onlyMarked)&&getComputedStyle(onlyMarked.querySelector('.truncate')).fontWeight==="600","Startup-only blue bar and bold title");
  check(errors.length===0,errors.join(" | "));return;
  ` : mode === "startup-off" ? `
  localStorage.clear();render();load.m[${JSON.stringify(workspaceId)}]=()=>{};
@@ -260,13 +273,14 @@ async function verify(){
  check(!!pin("local","one")&&!pin("local","other"),"Home filtering and pins");
  const marked=()=>[...document.querySelectorAll('[data-cuc-startup-row="true"]')];
  check(marked().length===1&&marked()[0].dataset.cucHistoryKey===JSON.stringify(["local","nested"]),"Latest workspace candidate in home list");
- check(marked()[0].querySelector('[data-cuc-startup-icon]').textContent==="▷","Startup triangle");
+ check(hasBlueBar(marked()[0]),"Startup blue bar");
  check(getComputedStyle(marked()[0].querySelector('.truncate')).fontWeight==="600","Startup title bold");
  check(pin("local","one").querySelector("svg")&&!document.querySelector("[data-cuc-history-pin]"),"Original pin SVG");
  check(getComputedStyle(pin("local","one")).opacity==="0","Unpinned hover behavior");
  document.querySelector('[data-cuc-scope="all"]').click();await wait();
- check(document.querySelector("[data-cuc-folder]"),"Folder suffix in all mode");
+ checkFolders(document);
  ReactDOM.flushSync(()=>setPopupOpen(true));await wait();
+ checkFolders(document.querySelector("[data-cuc-history-popup]"));
  check(document.querySelectorAll('[data-cuc-history-popup] [data-cuc-startup-row="true"]').length===1&&marked().every(row=>row.dataset.cucHistoryKey===JSON.stringify(["local","nested"])),"Same startup candidate in popup");
  check(document.querySelectorAll("[data-cuc-directory-scope]").length===1,"Home toolbar placement");
  pin("remote","one").click();await wait();
@@ -278,6 +292,10 @@ async function verify(){
  field.dispatchEvent(new Event("input",{bubbles:true}));await wait();
  check(document.querySelectorAll("[data-cuc-history-popup] [data-cuc-history-row]").length===1,"Native search");
  ReactDOM.flushSync(()=>setPopupOpen(false));
+ document.querySelector('[data-cuc-scope="directory"]').click();await wait();
+ check(!document.querySelector("[data-cuc-folder]")&&!pin("local","other")&&pin("local","nested"),"cwd hides folders and outside rows");
+ document.querySelector('[data-cuc-scope="all"]').click();await wait();
+ checkFolders(document);
  document.querySelector('[data-cuc-scope="directory"]').click();await wait();
  query={...query,...${JSON.stringify(atomSnapshot ? { isFetched: true, isLoading: false, isFetching: false } : { isSuccess: true, isFetching: false })}};render();await wait(400);
  check(navigated.length===1&&navigated[0].pathname==="/local/nested","Startup navigation");

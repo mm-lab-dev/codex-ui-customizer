@@ -116,7 +116,8 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
     ] });
   }
   function Row({ row, children }) {
-    const suffix = scope.useFolderSuffix(row, children.props.titleSuffix);
+    // Native Rspack rows can ignore titleSuffix. Keep the folder in our wrapper.
+    const folder = scope.useFolderSuffix(row, null);
     const candidate = React.useContext(startupCandidate);
     const marked = startup && validRow(row) && candidate?.hostId === row.hostId && candidate?.conversationId === row.conversationId;
     return jsx("div", {
@@ -125,9 +126,10 @@ function createHistoryUI(React, jsx, makeScope, makePins, pinStyle, hooks, docum
       "data-cuc-history-key": validRow(row) ? JSON.stringify([row.hostId, row.conversationId]) : undefined,
       style: { display: "flex", alignItems: "center", minWidth: 0, width: "100%" }, children: [
         marked ? jsx("span", { "data-cuc-startup-icon": "", title: startupLabel, "aria-label": startupLabel,
-          style: { flexShrink: 0, marginInlineEnd: "4px", fontSize: "10px", color: "inherit" }, children: "▷" }, "startup") : null,
+          role: "img", style: { flex: "0 0 3px", height: "16px", borderRadius: "2px", marginInlineEnd: "5px", backgroundColor: "#3794ff" } }, "startup") : null,
         jsx("div", { "data-cuc-native-row": "", style: { flex: 1, minWidth: 0, overflow: "hidden" },
-          children: React.cloneElement(children, { titleSuffix: suffix }) }, "row"),
+          children }, "row"),
+        folder ? jsx("span", { style: { display: "flex", minWidth: 0, maxWidth: "35%", marginInlineStart: "4px" }, children: folder }, "folder") : null,
         jsx(pins.Button, { row }, "pin"),
       ],
     });

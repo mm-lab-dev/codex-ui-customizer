@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.7.6
+
+- Restore folder names in `all` on Rspack builds, including Windows Codex 26.1218.51550. The home preview and history popup now show each folder to the left of the pin button. Hover over the name to see its path.
+- Mark the next startup chat with a blue vertical bar in place of the triangle. The bold title and hover description remain.
+- Run Apply and reload the VS Code window to refresh existing history customizations.
+
 ## 0.7.5
 
 - Support Windows Codex 26.1218.51550 with the existing generation 5 profile for 26.1215.

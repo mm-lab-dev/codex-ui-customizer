@@ -1,5 +1,22 @@
 # Customization validation
 
+## Windows Codex 26.1218.51550 — 0.7.6 — 2026-12-23
+
+All 267 tests and 63 isolated package checks passed across seven combinations.
+The history manager from the 0.7.5 release VSIX applied revision 30 to both
+history copies. Revision 31 replaced the triangle with the blue bar on Apply.
+Repeated Apply left the result unchanged and Remove restored both originals.
+
+Chrome passed eight pages across both copies and four modes. The native row
+stub ignores `titleSuffix`. Combined mode checked the three-row home preview,
+four-row popup, folder names and path tooltips, scope switching and blue bar.
+Native services were mocked. Signed-in VS Code and Remote-SSH remain untested.
+
+The VSIX manifest reported 0.7.6. All 53 files checked (src, package.json,
+CHANGELOG.md and README.ja.md) matched the working tree byte for byte.
+The SHA-256 sidecar matched the archive. Local results are in
+`.tmp/076-tests.log` and `.tmp/076-checks.json`.
+
 ## Windows Codex 26.1218.51550 — 0.7.5 — 2026-12-23
 
 The isolated Windows x64 package improved from 51/63 to 63/63 checks across
