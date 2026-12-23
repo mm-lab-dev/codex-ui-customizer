@@ -4,13 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 'Run macOS only (use Intel when arm64 capacity is limited)'
+        type: choice
+        required: true
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: >-
+          ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["windows-latest","ubuntu-latest","macos-latest"]'
+              || inputs.macos_runner == 'macos-26-intel' && '["macos-26-intel"]'
+              || '["macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
