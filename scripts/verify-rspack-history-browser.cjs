@@ -33,7 +33,7 @@ async function main() {
     const name = path.basename(sourceFile, ".js");
     const original = fs.readFileSync(sourceFile, "utf8");
     const dynamicSearch = resolution.profile.id === "atom-snapshot-v3";
-    const latest = ["atom-snapshot-v2", "atom-snapshot-v3"].includes(resolution.profile.id);
+    const latest = dynamicSearch || resolution.profile.id === "atom-snapshot-v2";
     const originalFactory = factories(parse(original)).find((node) => (node.key.name ?? node.key.value) === resolution.modules.history.id).value;
     const originalInline = originalFactory.body.body.find(
       (node) =>

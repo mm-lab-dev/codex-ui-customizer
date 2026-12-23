@@ -1,4 +1,10 @@
-# Release 0.7.4
+# Release 0.7.5
+
+Windows Codex 26.1218.51550 uses the existing generation 5 profile for 26.1215.
+The VSIX and SHA-256 sidecar are in `dist/` under `codex-customizer-0.7.5.vsix`
+and `codex-customizer-0.7.5.vsix.sha256`. See VALIDATION.md for coverage.
+
+## Release 0.7.4
 
 Supports Windows Codex 26.1215.22330 within generation 5. History discovery no
 longer requires the fixed search ID or removed header argument; it validates the

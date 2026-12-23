@@ -14,7 +14,7 @@ const reference = (parent, key) => !(
 
 // Only loader calls and export declarations bound to the factory parameters
 // are bundler syntax. Same-spelled names in nested scopes are ordinary code.
-function describeFactory(node) {
+function describeFactory(node, project) {
   if (node.params?.length !== 3 || node.params.some(parameter => parameter.type !== "Identifier"))
     throw Error("Unsupported Rspack factory parameters.");
   const bindings = analyzeBindings({ type: "Program", body: [node] });
@@ -50,6 +50,7 @@ function describeFactory(node) {
       }
     }
   });
+  if (project) return describeFactory(project(node, bindings, exportKeys, reference));
   const namespaces = new Map();
   for (const statement of node.body.body) {
     if (statement.type !== "VariableDeclaration") continue;
@@ -139,9 +140,11 @@ function inventory(chunks) {
     return parsed.get(chunk.file);
   }
   const descriptions = new WeakMap();
-  function describe(record) {
-    if (!descriptions.has(record)) descriptions.set(record, describeFactory(record.node));
-    return descriptions.get(record);
+  function describe(record, project) {
+    if (!descriptions.has(record)) descriptions.set(record, new Map());
+    const cache = descriptions.get(record);
+    if (!cache.has(project)) cache.set(project, describeFactory(record.node, project));
+    return cache.get(project);
   }
   const lookup = new Map();
   function get(id) {

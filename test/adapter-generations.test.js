@@ -12,7 +12,7 @@ const { parse, factories, walkStartupChunks } = require("../src/webview/rspack-m
 const { rebuildRspack } = require("./helpers/rebuild-rspack");
 
 const chunk = text => `export const __webpack_modules__={${text}};`;
-const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330"];
+const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330", "26.1218.51550"];
 const fixtures = versions.map(version => require(`./fixtures/codex-rspack-${version}.json`));
 const chunksFor = fixture => Object.entries(fixture.modules).map(([id, text]) => ({ file: id + ".js", source: chunk(text) }));
 
@@ -27,9 +27,10 @@ for (const fixture of fixtures) {
     chunks.reverse();
     chunks.forEach((entry, i) => { entry.file = `moved/chunk-${i}.js`; });
     const resolution = resolveGraph(chunks, { startupChat: true });
-    assert.equal(resolution.profile.reviewedVersion, fixture.version);
+    // The new build must resolve without adding a build-specific profile.
+    assert.equal(resolution.profile.reviewedVersion, fixture.version === "26.1218.51550" ? "26.1215.22330" : fixture.version);
     assert.equal(resolution.modules.workspace.id, rebuilt.renamed.get("ndjw"));
-    const original = chunk(rebuilt.modules.WjL2 ?? rebuilt.modules.njNY);
+    const original = chunk(rebuilt.modules.WjL2 ?? rebuilt.modules.njNY ?? rebuilt.modules.gnsf);
     const selected = selectHistoryAdapter({ target: { rspack: true }, source: original, options: {}, version: fixture.version });
     assert.equal(selected.adapter.id, "generation-5");
     const generated = transformRspackHistory(original, { history: true, startup: true, resolution });
@@ -55,6 +56,28 @@ for (const fixture of fixtures) {
     }
   });
 }
+
+test("history ignores unrelated first uses and back icon changes but verifies live bindings", () => {
+  const fixture = fixtures.at(-1);
+  const changed = chunksFor(fixture).map(entry => {
+    if (entry.file === "gnsf.js") return { ...entry, source: entry.source
+      .replace("function z(", 'function unrelated(){return [u.H(),d.YW(),n("added")]}function z(')
+      .replace("asset:i.N", 'asset:n("different-icon").N') };
+    if (entry.file === "ndjw.js") return { ...entry, source: entry.source
+      .replace("n.d(t,{", 'var extra=n("added");n.d(t,{unused:()=>extra,') };
+    return entry;
+  });
+  assert.match(changed[0].source, /unrelated/);
+  assert.match(changed[0].source, /different-icon/);
+  assert.match(changed[1].source, /unused:/);
+  const result = resolveGraph(changed, { startupChat: true });
+  assert.equal(result.modules.query.id, "u0fC");
+  assert.equal(result.modules.workspace.exports[result.profile.exports.projects], "G");
+  const mutate = (from, to) => changed.map(entry => ({ ...entry, source: entry.source.replace(from, to) }));
+  assert.throws(() => resolveGraph(mutate("n.d(t,{Header", "u=d;n.d(t,{Header")), /reassigned/);
+  assert.throws(() => resolveGraph(mutate("?.rootPaths[0]", "?.rootPaths[1]")), /workspace/);
+  assert.throws(() => resolveGraph(mutate("LOCAL_PROJECTS)??{}", "LOCAL_PROJECTS)??[]")), /workspace/);
+});
 
 test("semantic edits and export mismatches cannot pass as harmless renames", () => {
   const rebuilt = rebuildRspack(fixtures[2]);
@@ -149,7 +172,7 @@ test("unregistered newer releases use the latest generation even with bounded, u
 });
 
 test("unregistered future Codex selects the latest adapter and still validates its structure", () => {
-  const source = chunk(fixtures.at(-1).modules.WjL2 ?? fixtures.at(-1).modules.njNY);
+  const source = chunk(fixtures.at(-1).modules.WjL2 ?? fixtures.at(-1).modules.njNY ?? fixtures.at(-1).modules.gnsf);
   for (const version of ["26.1216.99999", "27.1.1"]) {
     assert.equal(selectHistoryAdapter({ version, source, target: { rspack: true }, options: {} }).adapter.id, "generation-5");
     assert.throws(() => selectHistoryAdapter({ version, source: chunk('changed(e,t,n){return "unknown"}'), target: { rspack: true }, options: {} }), /selects generation-5, but its structure does not match/);

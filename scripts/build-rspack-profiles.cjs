@@ -1,5 +1,7 @@
 "use strict";
 
+const contracts = require("../src/features/history/adapters/rspack/contracts");
+
 // Regenerate only after reviewing native fixture changes. Runtime metadata
 // contains signatures and reference edges, never executable Codex code.
 const fs = require("node:fs");
@@ -17,7 +19,7 @@ const profiles = variants.map(variant => {
   const fixture = require(path.join(root, `test/fixtures/codex-rspack-${variant.version}.json`));
   const ids = { history: variant.history ?? "WjL2", workspace: "ndjw", router: variant.router, query: "u0fC", scope: variant.scope, routes: "ad0f" };
   const descriptions = Object.fromEntries(Object.entries(ids).map(([role, id]) =>
-    [role, describeFactory(factories(parse(`export const __webpack_modules__={${fixture.modules[id]}}`))[0].value)]));
+    [role, describeFactory(factories(parse(`export const __webpack_modules__={${fixture.modules[id]}}`))[0].value, contracts[role])]));
   const byId = new Map(Object.entries(ids).map(([role, id]) => [id, role]));
   const roles = Object.fromEntries(Object.entries(descriptions).map(([role, description]) => {
     const links = Object.fromEntries(description.imports.flatMap((id, index) => byId.has(id) ? [[index, byId.get(id)]] : []));

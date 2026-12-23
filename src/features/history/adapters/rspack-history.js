@@ -1,5 +1,7 @@
 "use strict";
 
+const contracts = require("./rspack/contracts");
+
 // Public entry retained for callers. Discovery, graph validation and generation
 // have separate contracts; no build-specific module names live here.
 const fs = require("node:fs/promises");
@@ -11,7 +13,7 @@ const profiles = require("./rspack/profiles.json");
 const { transformRspackHistory } = require("./rspack/history-generation");
 const verifiedGraphs = new Map();
 
-async function discoverRspackHistoryFiles(layout, { dependencies = true } = {}) {
+async function discoverRspackHistoryFiles(layout, { dependencies = true, readOriginal } = {}) {
   const chunks = [], definitions = new Map();
   const inspect = chunk => {
     // A lightweight index is only a search accelerator. AST parsing later
@@ -28,10 +30,17 @@ async function discoverRspackHistoryFiles(layout, { dependencies = true } = {}) 
   const history = chunks.filter(chunk => anchors.history.every(anchor => chunk.source.includes(anchor))).map(chunk => chunk.file);
   if (!history.length) throw Error("Unsupported IDE Rspack: no reachable history copies.");
   if (!dependencies) return { history: [...new Set(history)], moduleFiles: [] };
+  // On a fresh host the installed header already calls our wrappers. Derive
+  // native edges from the same verified originals used by snapshot validation.
+  for (const chunk of chunks) {
+    if (readOriginal && history.includes(chunk.file) && chunk.source.includes("__cucRspack"))
+      chunk.source = await readOriginal(chunk.file);
+  }
   const graph = inventory(chunks), files = new Set(chunks.map(chunk => chunk.file));
   for (const [role, values] of Object.entries(anchors)) {
+    if (role === "workspace") continue; // Its scope is already reached from query.
     for (const record of graph.candidates(values)) {
-      const description = graph.describe(record);
+      const description = graph.describe(record, contracts[role]);
       for (const profile of profiles) {
         for (const slot of Object.keys(profile.roles[role].links)) {
           for (const file of definitions.get(description.imports[slot]) ?? []) files.add(file);

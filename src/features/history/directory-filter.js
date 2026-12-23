@@ -72,12 +72,19 @@ class DirectoryFilterManager {
     return validateCatalog ? { ...target, catalogAdapter: catalogAdapter(main) } : target;
   }
   async rspackTarget(layout, dependencies = true) {
+    const targetFor = file => {
+      const directory = path.join(this.storageRoot, digest(file));
+      return { file, directory, recordFile: path.join(directory, "original.json") };
+    };
     const key = digest(layout.entry.file + "\n" + layout.entry.source);
     if (this.rspackDiscovery?.key !== key || dependencies && !this.rspackDiscovery.complete) {
       const failures = this.discoveryFailures.getStore(), failureKey = key + ":" + dependencies;
       if (failures?.has(failureKey)) throw failures.get(failureKey);
       try {
-        this.rspackDiscovery = { key, complete: dependencies, paths: await discoverRspackHistoryFiles(layout, { dependencies }) };
+        const paths = await discoverRspackHistoryFiles(layout, {
+          dependencies, readOriginal: file => this.readOriginal(targetFor(file)),
+        });
+        this.rspackDiscovery = { key, complete: dependencies, paths };
       } catch (error) {
         // Reuse failure only within this operation's feature fallback checks.
         // A subsequent request must see changed chunks even if bootstrap is unchanged.
@@ -90,10 +97,7 @@ class DirectoryFilterManager {
       if (await fs.realpath(file) !== file || !within(layout.root, file) || !(await fs.stat(file)).isFile())
         throw Error("Unsupported IDE Rspack module path.");
     }
-    const targets = history.map(file => {
-      const directory = path.join(this.storageRoot, digest(file));
-      return { file, directory, recordFile: path.join(directory, "original.json") };
-    });
+    const targets = history.map(targetFor);
     return { file: targets[0].file, rspack: true, targets, moduleFiles };
   }
   async splitHistoryTarget(layout) {

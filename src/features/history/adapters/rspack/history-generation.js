@@ -35,7 +35,7 @@ function transformRspackHistory(source, { history, startup, directoryFilter = hi
   if ([react, jsx, scope, router, query, routes, nativeRow].some(binding => !binding))
     throw Error("Unsupported IDE Rspack history imports.");
   const at = node => source.slice(node.start, node.end);
-  const functions = factory.body.body.filter(node => node.type === "FunctionDeclaration");
+  const functions = description.node.body.body.filter(node => node.type === "FunctionDeclaration");
   const one = (predicate, label) => {
     const matches = functions.filter(node => predicate(at(node)));
     if (matches.length !== 1) throw Error("Unsupported IDE Rspack " + label + ".");
@@ -61,7 +61,7 @@ function __cucRspackWorkspaceLoaded(){return ${workspaceId ? `Object.hasOwn(${lo
     edits.push([popup.id.start, popup.id.end, "__cucRspackNativePopup"]);
     edits.push([items.id.start, items.id.end, "__cucRspackNativeItems"]);
     let rowCount = 0;
-    visit(factory, node => {
+    visit(description.node, node => {
       if (node.type !== "CallExpression" || node.callee.type !== "SequenceExpression" ||
           node.arguments[1]?.type !== "ObjectExpression") return;
       const component = node.arguments[0];

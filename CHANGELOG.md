@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.7.5
+
+- Support Windows Codex 26.1218.51550 with the existing generation 5 profile for 26.1215.
+- Follow references from the exported history header and project selector. Unrelated first uses, back-button artwork and extra workspace exports no longer shift dependency matching.
+- Resolve native dependencies from verified originals when reopening an already customized WebView.
+
 ## 0.7.4
 
 - Support Windows Codex 26.1215.22330 in generation 5, including its generated search ID and revised native history components.

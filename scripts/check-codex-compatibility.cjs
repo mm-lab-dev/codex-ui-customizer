@@ -227,7 +227,7 @@ async function verifyGenerated(extensionRoot, metadata, { directory, pins, start
   const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
   const manager = new DirectoryFilterManager({ getExtension });
   // Only resolve paths; never use this manager's default backup location.
-  const target = await manager.target({ validateCatalog: false });
+  const target = await manager.target({ validateCatalog: false, discoverDependencies: false });
   const modules = new Map();
   for (const asset of target.targets ?? [target]) {
     const source = await fs.readFile(asset.file, "utf8");

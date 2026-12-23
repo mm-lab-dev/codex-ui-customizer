@@ -12,7 +12,7 @@ const { loadExtension } = require("./helpers/extension-host");
 const { DirectoryFilterManager } = require("../src/features/history/directory-filter");
 const { rebuildRspack } = require("./helpers/rebuild-rspack");
 
-const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330"];
+const versions = ["26.1201.41126", "26.1204.51411", "26.1212.32238", "26.1215.22330", "26.1218.51550"];
 const fixtures = versions.map(version => require(`./fixtures/codex-rspack-${version}.json`));
 const chunk = modules => `export const __rspack_esm_ids=[]; export const __webpack_modules__={${modules.join(",")}};`;
 
@@ -32,7 +32,7 @@ async function setup(t, fixture) {
     runtime.O(void 0,[1],()=>runtime("launch"));
     export {runtime as __webpack_require__, peer as __rspack_esm_ids};`);
   const modules = fixture.modules;
-  const contents = [chunk([modules.WjL2 ?? modules.njNY]), chunk([modules.WjL2 ?? modules.njNY]), chunk([modules.u0fC, ...[modules.Q840 ?? modules.xIlt].filter(Boolean)]),
+  const contents = [chunk([modules.WjL2 ?? modules.njNY ?? modules.gnsf]), chunk([modules.WjL2 ?? modules.njNY ?? modules.gnsf]), chunk([modules.u0fC, ...[modules.Q840 ?? modules.xIlt].filter(Boolean)]),
     chunk([modules.ndjw]), chunk([modules.Ywss ?? modules.eBxJ ?? modules.tUnq]), chunk([modules.ad0f])];
   if (modules.fo2r) contents.push(chunk([modules.fo2r]));
   const files = names.map((_, i) => path.join(assets, `async/${i + 1}.reviewed.js`));
@@ -110,6 +110,11 @@ for (const fixture of fixtures) test(`${fixture.version}: renamed graph applies,
   assert.equal(applied.directoryFilter.state, "reload-pending", applied.directoryFilter.reason);
   assert.equal(applied.startupChat.state, "reload-pending", applied.startupChat.reason);
   assert.equal(applied.directoryFilter.adapter, "generation-5");
+  const restarted = new DirectoryFilterManager({
+    getExtension: () => ({ extensionPath: f.root, packageJSON: { version: fixture.version } }),
+    storageRoot: path.join(f.root, "directory-backups"),
+  });
+  assert.equal((await restarted.inspect(true, true, true)).state, "applied");
   assert.equal((await host.commands.get("codexUiCustomizer.apply")()).changed, false);
   const status = await host.commands.get("codexUiCustomizer.showTarget")();
   assert.match(status.directoryFilter.reason, /adapter=generation-5/);
@@ -133,7 +138,7 @@ test("Rspack refuses unreviewed structures and dependencies from a different pro
   for (const [index, modified, role] of [
     [2, f.contents[2].replace('isLoading:w', 'changedLoading:w'), "query"],
     [2, chunk([fixtures[1].modules.u0fC, fixtures[0].modules.Q840]), "scope"],
-    [3, chunk([fixtures[0].modules.ndjw]), "workspace"],
+    [3, chunk([fixtures[0].modules.ndjw]), "workspace dependency"],
   ]) {
     assert.notEqual(modified, f.contents[index]);
     await fs.writeFile(f.files[index], modified);
@@ -168,7 +173,7 @@ test("Apply upgrades a verified previous Rspack revision and Remove restores the
 });
 
 for (const fixture of fixtures.slice(1)) test(`${fixture.version} startup adapts the atom snapshot and waits for loaded, idle history`, () => {
-  const id = fixture.modules.WjL2 ? "WjL2" : "njNY";
+  const id = fixture.modules.WjL2 ? "WjL2" : fixture.modules.njNY ? "njNY" : "gnsf";
   const source = transformRspackHistory(chunk([fixture.modules[id]]), { history: true, startup: true });
   const factory = factories(parse(source)).find(node => node.key.name === id).value;
   const header = factory.body.body.find(node => node.id?.name === "__cucRspackStartupHeader");

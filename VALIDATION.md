@@ -1,5 +1,16 @@
 # Customization validation
 
+## Windows Codex 26.1218.51550 — 0.7.5 — 2026-12-23
+
+The isolated Windows x64 package improved from 51/63 to 63/63 checks across
+seven combinations. Repeated Apply and byte-exact restoration passed in each.
+Chrome passed both copies in four modes and both 26.1215 copies in combined mode,
+using real React with mocked native services. After moving the contract code
+into the generation 5 adapter, regenerated profiles were identical, all 267
+tests passed and the latest combined browser check passed again.
+Local results are in `.tmp/1218-fixed.json` and `.tmp/1218-final-tests.log`.
+All 51 runtime and manifest files matched the packaged VSIX byte for byte.
+
 ## Windows Codex 26.1215 and resilient discovery — 0.7.4 — 2026-12-18 (Asia/Tokyo)
 
 All **261 tests passed**. Four reviewed Rspack versions cover simultaneous

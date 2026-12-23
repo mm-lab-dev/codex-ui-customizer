@@ -1,5 +1,7 @@
 "use strict";
 
+const contracts = require("./contracts");
+
 const { inventory, moduleSignature, describeFactory } = require("../../../../webview/rspack-graph");
 const { factories, parse } = require("../../../../webview/rspack-modules");
 const profiles = require("./profiles.json");
@@ -30,7 +32,7 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
   const histories = graph.candidates(anchors.history);
   if (!histories.length || new Set(histories.map(record => record.id)).size !== 1)
     throw Error("Unsupported IDE Rspack: ambiguous history modules.");
-  const history = histories[0], historyDescription = graph.describe(history);
+  const history = histories[0], historyDescription = graph.describe(history, contracts.history);
   graph.get(history.id);
   const referenced = (profile, role) => historyDescription.imports[
     Object.entries(profile.roles.history.links).find(([, value]) => value === role)?.[0]];
@@ -58,7 +60,7 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
   const one = (role, requiredId) => {
     const candidates = graph.candidates(anchors[role]).filter(record => {
       if (requiredId && record.id !== requiredId) return false;
-      try { return signature(graph.describe(record), role, profile, graph.exports) === profile.roles[role].signature; }
+      try { return signature(graph.describe(record, contracts[role]), role, profile, graph.exports) === profile.roles[role].signature; }
       catch { return false; }
     });
     const ids = new Set(candidates.map(record => record.id));
@@ -72,14 +74,14 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
   // Module identity follows real import edges, not a build-specific ID table.
   for (const [consumer, role] of [["query", "scope"], ["history", "routes"]]) {
     const index = Object.entries(profile.roles[consumer].links).find(([, value]) => value === role)?.[0];
-    const id = graph.describe(modules[consumer]).imports[index];
+    const id = graph.describe(modules[consumer], contracts[consumer]).imports[index];
     try { modules[role] = graph.get(id)[0]; } catch { throw unsupported(role); }
   }
   // Validate both role edges and the bijection of shared opaque dependencies.
   // Swapping a dependency or mixing builds must not become an innocent rename.
   const forward = new Map(), reverse = new Map();
   for (const [role, record] of Object.entries(modules)) {
-    const description = graph.describe(record), expected = profile.roles[role];
+    const description = graph.describe(record, contracts[role]), expected = profile.roles[role];
     if (role !== "history" && signature(description, role, profile, graph.exports) !== expected.signature) throw unsupported(role);
     for (const [index, dependencyRole] of Object.entries(expected.links)) {
       if (modules[dependencyRole] && description.imports[index] !== modules[dependencyRole].id) throw unsupported(`${role} dependency`);
@@ -92,7 +94,7 @@ function resolveGraph(chunks, { directoryFilter = true, startupChat = false } = 
     }
   }
   return { profile, modules: Object.fromEntries(Object.entries(modules).map(([role, record]) =>
-    [role, { id: record.id, file: record.file, exports: graph.describe(record).exports }])),
+    [role, { id: record.id, file: record.file, exports: graph.describe(record, contracts[role]).exports }])),
     history: [...new Set(histories.map(record => record.file))] };
 }
 
@@ -103,7 +105,7 @@ function resolveHistory(source, resolution) {
   const candidates = [];
   for (const property of factories(ast)) {
     if (!anchors.history.every(anchor => source.slice(property.value.start, property.value.end).includes(anchor))) continue;
-    const description = describeFactory(property.value);
+    const description = describeFactory(property.value, contracts.history);
     for (const profile of resolution ? [resolution.profile] : profiles) {
       const exportsFor = id => {
         if (resolution) {
